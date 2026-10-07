@@ -41,7 +41,7 @@ function App() {
   // Brief splash while we probe /me on mount. Tiny and themed.
   if (loading) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div className="mono" style={{ fontSize: '0.75rem', color: 'var(--text-faint)', letterSpacing: '0.1em' }}>
           BOOTING<span className="cursor-blink">_</span>
         </div>

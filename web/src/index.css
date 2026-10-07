@@ -401,11 +401,19 @@ input, textarea, select { font-family: inherit; }
 /* ============================================================
    App shell layout + responsive
    ============================================================ */
+/* The NovaHQ header sits above the React root (index.html), so the page is a column: the header,
+   then the app filling exactly what's left (no page scroll from the header's height). */
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; }
+body > header[data-nova-shell] { flex: none; }
+#root { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+#root > * { flex: 1 1 auto; min-height: 0; }
+
 .app-shell {
   display: grid;
   grid-template-rows: 1fr auto; /* shell | status rail */
-  min-height: 100vh;
-  height: 100vh;
+  min-height: 0;
+  height: 100%;
 }
 .ncx-shell { display: grid; grid-template-columns: 240px 1fr; min-height: 0; }
 
@@ -466,10 +474,6 @@ input, textarea, select { font-family: inherit; }
 @keyframes ncx-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 .mobile-brand { display: none; }
 /* ⌂ back to NovaHQ (platform convention, top left) */
-.nv-home { display: inline-flex; align-items: center; justify-content: center; flex: none;
-  min-width: 44px; min-height: 44px; font-size: 1.125rem; color: var(--text); text-decoration: none;
-  align-self: center; }
-.nv-home:hover { color: var(--cyan); }
 .icon-btn { padding: 9px; color: var(--text-dim); }
 .icon-btn:hover { color: var(--text); }
 

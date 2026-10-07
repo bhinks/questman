@@ -53,7 +53,7 @@ export function LoginScreen() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column' }}>
       <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
         <div className="ncx-ticks">
           <span className="tick" style={{ top: -4, left: -4, color: 'var(--cyan)' }} />
