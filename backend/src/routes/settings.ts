@@ -19,7 +19,8 @@ import crypto from 'crypto';
 import { z } from 'zod';
 import { prisma } from '../server';
 import { AuthRequest } from '../middleware/auth';
-import { asyncHandler } from '../middleware/errorHandler';
+import { AppError, asyncHandler } from '../middleware/errorHandler';
+import { findSteamId } from '../utils/steamProfile';
 import { config } from '../config';
 import { NOVAVERSE } from '../edition';
 import { AI_DEFAULTS, tokensUsedToday } from '../services/llm';
@@ -79,7 +80,8 @@ const updateSchema = z.object({
   healthBackfillDays: z.number().int().min(2).max(3650).optional(),
   // Steam: the member's own Steam64 ID (17 digits) and an optional personal Web
   // API key (32 hex). The key is write-only: GET reports only steamApiKeySet.
-  steamId: z.string().regex(/^\d{17}$/, 'A Steam ID is the 17-digit number from your profile URL').nullable().optional(),
+  // steamId also takes a profile address or custom name; PUT turns it into the 17-digit ID.
+  steamId: z.string().max(200).nullable().optional(),
   steamApiKey: z.string().regex(/^[0-9A-Fa-f]{32}$/, 'A Steam Web API key is 32 letters and numbers').nullable().optional(),
   // ingestToken is NOT settable here — it's (re)generated via
   // POST /api/settings/ingest-token or lazily on GET (treated like an API key).
@@ -235,6 +237,13 @@ router.get('/models', asyncHandler(async (req: AuthRequest, res) => {
 /** PUT /api/settings — update any subset; upserts so first-save works. */
 router.put('/', asyncHandler(async (req: AuthRequest, res) => {
   const data = updateSchema.parse(req.body ?? {});
+  if (data.steamId) {
+    const id = await findSteamId(data.steamId).catch(() => {
+      throw new AppError("Couldn't reach Steam to look that up. Try again in a minute.", 502);
+    });
+    if (!id) throw new AppError('No Steam profile by that name. Paste your profile address, or your 17-digit Steam ID.', 400);
+    data.steamId = id;
+  }
   const settings = await prisma.userSettings.upsert({
     where: { userId: req.user!.id },
     update: data,

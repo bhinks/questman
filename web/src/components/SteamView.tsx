@@ -461,7 +461,7 @@ function SteamConnect({ serverKey, onDone }: { serverKey: boolean; onDone: () =>
     onSuccess: () => { setErr(''); onDone(); },
     onError: (e: Error) => setErr(e.message || 'Could not save'),
   });
-  const ready = /^\d{17}$/.test(id) && (serverKey || /^[0-9A-Fa-f]{32}$/.test(key.trim()));
+  const ready = id.trim().length > 1 && (serverKey || /^[0-9A-Fa-f]{32}$/.test(key.trim()));
   const field = {
     width: '100%', background: 'transparent', border: '1px solid var(--line)', color: 'var(--text)',
     fontFamily: 'var(--font-mono)', fontSize: '0.8125rem', padding: '10px 12px',
@@ -476,12 +476,11 @@ function SteamConnect({ serverKey, onDone }: { serverKey: boolean; onDone: () =>
           Link your own Steam account to track playtime and get backlog quests. Only you see your library.
         </p>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <span className="mono" style={{ fontSize: '0.625rem', letterSpacing: '0.14em', color: 'var(--text-dim)' }}>YOUR STEAM ID</span>
-          <input style={field} inputMode="numeric" placeholder="76561198000000000" value={id}
-            onChange={e => setId(e.target.value.replace(/\D/g, '').slice(0, 17))} />
+          <span className="mono" style={{ fontSize: '0.625rem', letterSpacing: '0.14em', color: 'var(--text-dim)' }}>YOUR STEAM PROFILE</span>
+          <input style={field} autoCapitalize="none" spellCheck={false} placeholder="steamcommunity.com/id/yourname" value={id}
+            onChange={e => setId(e.target.value)} />
           <span style={{ color: 'var(--text-faint)', fontSize: '0.75rem', lineHeight: 1.5 }}>
-            The 17-digit number in your profile address (steamcommunity.com/profiles/…). If your profile uses a
-            custom name, <strong style={{ color: 'var(--text-dim)' }}>steamid.io</strong> will look it up.
+            Paste your profile address. Your custom name or 17-digit Steam ID works too.
           </span>
         </label>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

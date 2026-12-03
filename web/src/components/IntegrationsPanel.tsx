@@ -205,7 +205,10 @@ export function IntegrationsPanel() {
     const raw = (formRef.current?.steamId ?? '').trim();
     const next = raw === '' ? null : raw;
     if ((s.steamId ?? null) === next) return;
-    persist({ steamId: next });
+    save.mutate({ steamId: next }, {
+      // show the ID the server found for an address or custom name
+      onSuccess: r => tune({ steamId: (r as SettingsResponse).settings.steamId ?? '' }),
+    });
   };
   const commitSteamKey = () => {
     const raw = (formRef.current?.steamApiKey ?? '').trim();
@@ -333,15 +336,16 @@ export function IntegrationsPanel() {
         </span>
       </div>
       <div style={{ padding: '14px 18px', borderTop: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={SECTION_HEADER}>YOUR STEAM ID</div>
-        <div className="ncx-serial">THE 17-DIGIT NUMBER IN YOUR PROFILE URL (steamcommunity.com/profiles/…) · YOUR GAME DETAILS MUST BE PUBLIC</div>
+        <div style={SECTION_HEADER}>YOUR STEAM PROFILE</div>
+        <div className="ncx-serial">PROFILE ADDRESS, CUSTOM NAME OR 17-DIGIT ID · YOUR GAME DETAILS MUST BE PUBLIC</div>
         <input
-          inputMode="numeric"
-          aria-label="Steam ID"
+          autoCapitalize="none"
+          spellCheck={false}
+          aria-label="Steam profile"
           value={form.steamId}
-          placeholder="76561198000000000"
-          style={{ ...INPUT, maxWidth: 260 }}
-          onChange={e => tune({ steamId: e.target.value.replace(/\D/g, '').slice(0, 17) })}
+          placeholder="steamcommunity.com/id/yourname"
+          style={{ ...INPUT, maxWidth: 420 }}
+          onChange={e => tune({ steamId: e.target.value })}
           onBlur={commitSteamId}
           onKeyUp={e => e.key === 'Enter' && commitSteamId()}
         />
