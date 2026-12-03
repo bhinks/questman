@@ -523,6 +523,8 @@ body > header[data-nova-shell] { flex: none; }
    makes everything "a little bigger" without retouching every panel). */
 @media (min-width: 1600px) {
   :root { --maxw: 1720px; }
+}
+@media (min-width: 1900px) {
   .today-grid {
     grid-template-columns: minmax(0, 1fr) 330px 330px;
     grid-template-areas: "main rail feed";
@@ -705,8 +707,18 @@ body > header[data-nova-shell] { flex: none; }
 /* ---- contract rows ---- */
 .ncx-contract {
   position: relative; display: flex; gap: 16px; align-items: center;
-  padding: 15px 18px; cursor: pointer;
+  padding: 15px 18px; flex-wrap: wrap; cursor: pointer;
   transition: background .15s, box-shadow .15s;
+}
+/* The task keeps its room; the buttons drop to their own line when it's tight. */
+.ncx-contract-text { flex: 1 1 260px; min-width: 0; cursor: pointer; }
+.ncx-contract-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+@media (max-width: 600px) {
+  .ncx-contract { gap: 12px; padding: 13px 14px; }
+  .ncx-contract .num { display: none; }
+  .ncx-contract-text { flex-basis: 180px; }
+  .ncx-contract-actions { flex-wrap: wrap; justify-content: flex-end; }
+  .ncx-contract-actions .btn { min-height: 40px; }
 }
 .ncx-contract:hover { background: linear-gradient(90deg, rgba(var(--accent-rgb),0.05), transparent 60%), #0d0e1a; }
 .ncx-contract + .ncx-contract { border-top: 1px solid var(--line); }

@@ -21,6 +21,7 @@ import { z } from 'zod';
 import { prisma } from '../server';
 import { AuthRequest } from '../middleware/auth';
 import { AppError, asyncHandler } from '../middleware/errorHandler';
+import { questTask } from '../services/tasks';
 import { startOfLocalDay } from '../utils/dates';
 
 const router = express.Router();
@@ -35,7 +36,7 @@ router.get('/targets', asyncHandler(async (req: AuthRequest, res) => {
       // Today's open contracts — so a run can be attributed to the quest
       // it's actually burning down (and feed Quest.actualMinutes).
       where: { userId, questDate: startOfLocalDay(), status: 'pending' },
-      select: { id: true, title: true },
+      select: { id: true, title: true, description: true, adhoc: true },
       orderBy: { title: 'asc' },
     }),
     prisma.project.findMany({
@@ -58,7 +59,7 @@ router.get('/targets', asyncHandler(async (req: AuthRequest, res) => {
 
   res.json({
     targets: [
-      ...quests.map(q => ({ type: 'quest' as const, id: q.id, label: q.title })),
+      ...quests.map(q => ({ type: 'quest' as const, id: q.id, label: questTask(q) })),
       ...projects.map(p => ({ type: 'project' as const, id: p.id, label: p.name })),
       ...habits.map(h => ({ type: h.kind === 'chore' ? 'chore' as const : 'habit' as const, id: h.id, label: h.title })),
       ...plans.map(w => ({ type: 'workout' as const, id: w.id, label: w.title })),
@@ -98,9 +99,9 @@ async function resolveTarget(
 
   switch (targetType) {
     case 'quest': {
-      const q = await prisma.quest.findFirst({ where: { id: targetId, userId }, select: { title: true } });
+      const q = await prisma.quest.findFirst({ where: { id: targetId, userId }, select: { title: true, description: true, adhoc: true } });
       if (!q) throw new AppError('Quest not found', 404);
-      return { targetId, label: q.title };
+      return { targetId, label: questTask(q) };
     }
     case 'project': {
       const p = await prisma.project.findFirst({ where: { id: targetId, userId }, select: { name: true } });

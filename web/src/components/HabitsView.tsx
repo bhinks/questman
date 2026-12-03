@@ -253,7 +253,7 @@ function SectionHead({ icon, color, title, sub, count }: { icon: string; color: 
   );
 }
 
-const GRID: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(420px, 1fr))', gap: 12, alignItems: 'start' };
+const GRID: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(420px, 100%), 1fr))', gap: 12, alignItems: 'start' };
 
 function Empty({ children, color }: { children: React.ReactNode; color?: string }) {
   return (

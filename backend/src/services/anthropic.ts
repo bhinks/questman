@@ -52,6 +52,8 @@ export interface QuestCandidate {
   mustDo?: boolean;
   /** Whether an incomplete quest rolls to tomorrow instead of expiring. */
   carryOver?: boolean;
+  /** A one-off task the user wrote down: always makes the board once it's due. */
+  oneOff?: boolean;
 }
 
 /**

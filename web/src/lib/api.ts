@@ -337,6 +337,7 @@ export interface Quest {
   target: number;
   progress: number;
   isAiThemed: boolean;
+  adhoc: boolean;
   meta: { emoji?: string; flavor?: string; bestWindow?: string; gift?: { fromId: string; fromName: string } } | null;
   module: { key: string; name: string; color: string | null; icon: string | null };
   // Planner / check-in fields (roadmap §5).

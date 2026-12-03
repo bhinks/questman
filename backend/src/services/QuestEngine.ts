@@ -36,7 +36,7 @@ import { generateInsightsForWeek, insightAllowedForAi } from './insights';
 // data-access grants, provider, token cap) — read once per generation pass.
 import { AiSettings, getAiSettings, aiAvailable, modelFor } from './llm';
 import { CalendarService, calendarService } from './CalendarService';
-import { isHabitDueToday } from '../routes/habits';
+import { isHabitDueToday } from '../utils/habitDue';
 // Pluggable per-pool candidate builders (phase 2+). Each is owned by its
 // domain route; the engine just concatenates their output.
 import { buildProjectCandidates } from '../routes/projects';
@@ -144,21 +144,22 @@ export class QuestEngine {
     //
     // Key on questDate { lt: today }, NOT just yesterday: if the user skips a
     // day, "yesterday" has no quests and the prior day's pending quests would
-    // be stranded as 'pending' forever (never carried, never expired). Sweeping
-    // every stale day fixes that. The carry is wrapped defensively (the run row
-    // is already committed) so a rare collision against the
-    // @@unique([userId, questDate, source, sourceId]) constraint can't block
-    // generation — the expiry sweep below still cleans up whatever didn't move.
-    try {
-      await this.prisma.quest.updateMany({
-        where: {
-          userId, questDate: { lt: today }, status: 'pending',
-          OR: [{ carryOver: true }, { mustDo: true }],
-        },
-        data: { questDate: today },
-      });
-    } catch (err: any) {
-      logger.warn(`[QuestEngine] carry-over sweep failed for user ${userId}: ${err?.message ?? err}`);
+    // be stranded as 'pending' forever. One at a time, oldest first, so a clash
+    // (the same task already on today's board) expires only that duplicate.
+    const stale = await this.prisma.quest.findMany({
+      where: {
+        userId, questDate: { lt: today }, status: 'pending',
+        OR: [{ carryOver: true }, { mustDo: true }],
+      },
+      orderBy: { questDate: 'asc' },
+      select: { id: true },
+    });
+    for (const { id } of stale) {
+      try {
+        await this.prisma.quest.update({ where: { id }, data: { questDate: today } });
+      } catch (err: any) {
+        if (err?.code !== 'P2002') logger.warn(`[QuestEngine] carry-over failed for quest ${id}: ${err?.message ?? err}`);
+      }
     }
     await this.prisma.quest.updateMany({
       where: { userId, questDate: { lt: today }, status: 'pending' },
@@ -166,7 +167,13 @@ export class QuestEngine {
     });
 
     // Build candidates, theme, persist.
-    const candidates = await this.buildCandidates(userId, today);
+    // Anything already on the board (carried over, captured, pushed here yesterday) doesn't need a
+    // second place.
+    const onBoard = new Set((await this.prisma.quest.findMany({
+      where: { userId, questDate: today }, select: { source: true, sourceId: true },
+    })).map(q => `${q.source}:${q.sourceId ?? ''}`));
+    const candidates = (await this.buildCandidates(userId, today))
+      .filter(c => !onBoard.has(`${c.source}:${c.sourceId ?? ''}`));
     if (candidates.length === 0) {
       logger.info(`[QuestEngine] no candidates for user ${userId} today`);
       return { generated: true, generator: 'rule', questCount: 0 };
@@ -204,7 +211,7 @@ export class QuestEngine {
       // What the plan couldn't see still gets a couple of places, and a must-do is never dropped.
       const left = candidates.filter(c => !chosen.some(p => p.candidate === c));
       const hidden = this.pickFallback(left.filter(c => !aiVisible.includes(c)), 2);
-      for (const c of left) if (c.mustDo || hidden.includes(c)) chosen.push({ candidate: c, theme: null });
+      for (const c of left) if (hidden.includes(c)) chosen.push({ candidate: c, theme: null });
     } else if (themed && themed.quests.length > 0) {
       generator = 'ai';
       const byId = new Map(candidates.map(c => [c.candidateId, c]));
@@ -221,6 +228,11 @@ export class QuestEngine {
       // Fallback: pick top N candidates by a fixed priority.
       generator = aiAttempted ? 'ai-fallback' : 'rule';
       chosen = this.pickFallback(candidates).map(c => ({ candidate: c, theme: null }));
+    }
+
+    // A must-do or a one-off the user wrote down is never dropped, whoever picked the day.
+    for (const c of candidates) {
+      if ((c.mustDo || c.oneOff) && !chosen.some(p => p.candidate === c)) chosen.push({ candidate: c, theme: null });
     }
 
     // Persist inside one transaction.
@@ -615,8 +627,9 @@ export class QuestEngine {
 
     // Source:sourceId keys already present today (any status) — avoid dups
     // (this also excludes the quest being rerolled, so we get a NEW one).
+    // gte: something pushed to tomorrow must not come back today.
     const todays = await this.prisma.quest.findMany({
-      where: { userId, questDate: today },
+      where: { userId, questDate: { gte: today } },
       select: { source: true, sourceId: true },
     });
     const existingKeys = new Set(todays.map(q => `${q.source}:${q.sourceId ?? ''}`));
@@ -763,6 +776,7 @@ export class QuestEngine {
         estMinutes: h.estMinutes ?? undefined,
         targetCount: h.targetPerDay > 1 ? h.targetPerDay : undefined,
         carryOver: h.kind === 'chore',
+        oneOff: h.cadence === 'once',
       });
     }
 

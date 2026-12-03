@@ -522,34 +522,36 @@ export function TodayView({ onJackIn, onNavigate }: { onJackIn: (seed: FocusSeed
                     {priority.mustDo && <span className="ncx-stamp flat" style={{ color: 'var(--red)' }}>MUST-DO</span>}
                     <span className={`ncx-stamp ${priority.difficulty}`}>{priority.difficulty}</span>
                   </div>
-                  <div style={{ display: 'flex', gap: 18 }}>
+                  <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
                     <div className="ncx-chip" style={{ width: 54, height: 54, color: 'var(--cyan)' }}>
                       <Icon name={moduleIcon(priority.module.key)} size={26} style={{ filter: 'drop-shadow(0 0 5px var(--cyan))' }} />
                     </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ flex: '1 1 200px', minWidth: 0 }}>
                       <div
                         className="ncx-glitch ncx-chroma"
-                        style={{ fontFamily: 'var(--font-display)', fontSize: '1.625rem', fontWeight: 700, letterSpacing: '0.01em', textTransform: 'uppercase', cursor: 'pointer' }}
+                        style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(1.125rem, 4.5vw, 1.625rem)', fontWeight: 700, letterSpacing: '0.01em', textTransform: 'uppercase', cursor: 'pointer' }}
                         onClick={() => onNavigate(questTab(priority))}
                         title={`Open ${priority.module.name}`}
                       >
-                        {priority.title}
+                        {taskText(priority).task}
                       </div>
-                      <div style={{ color: 'var(--text-dim)', fontSize: '0.8438rem', marginTop: 5 }}>{priority.description}</div>
+                      {taskText(priority).flavor && (
+                        <div style={{ color: 'var(--text-dim)', fontSize: '0.8438rem', marginTop: 5 }}>{taskText(priority).flavor}</div>
+                      )}
                       <div className="mono" style={{ fontSize: '0.6562rem', color: 'var(--text-faint)', letterSpacing: '0.14em', marginTop: 11 }}>
                         {priority.module.name.toUpperCase()}
                         {priority.estMinutes != null && <> · EST {priority.estMinutes} MIN</>}
                         {' '}· REWARD <span style={{ color: 'var(--lime)' }}>+{priority.xpReward} XP</span>
                       </div>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 9, justifyContent: 'center' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 9, justifyContent: 'center', marginLeft: 'auto' }}>
                       {/* JACK IN runs the chamber against THIS contract (the
                           FocusSeed becomes the run's quest target, so the
                           minutes land on Quest.actualMinutes). */}
                       <button
                         className="btn"
                         style={{ padding: '11px 26px' }}
-                        onClick={() => onJackIn({ type: 'quest', id: priority.id, label: priority.title })}
+                        onClick={() => onJackIn({ type: 'quest', id: priority.id, label: taskText(priority).task })}
                       >
                         <Icon name="zap" size={13} /> JACK IN
                       </button>
@@ -574,7 +576,7 @@ export function TodayView({ onJackIn, onNavigate }: { onJackIn: (seed: FocusSeed
                           title={player.rerollTokens > 0 ? `Reroll (${player.rerollTokens} tokens)` : 'No reroll tokens — buy more in the Shop'}
                           onClick={() => rerollQuest.mutate(priority.id)}
                         >
-                          RR
+                          SWAP
                         </button>
                       </div>
                     </div>
@@ -806,6 +808,12 @@ function Splash({ children, color }: { children: React.ReactNode; color?: string
   );
 }
 
+/** The task itself, then its themed name. Captured and gifted tasks carry the task as the title. */
+function taskText(q: Quest): { task: string; flavor: string | null } {
+  const [task, other] = q.adhoc || !q.description ? [q.title, q.description] : [q.description, q.title];
+  return { task, flavor: other && other !== task ? other : null };
+}
+
 /** One CONTRACT LEDGER row. Numbering starts at 02 (01 is the priority). */
 function LedgerRow({
   quest, index, skipTokens, rerollTokens, tickBoost, weatherTag, onNavigate, onComplete, onProgress, onSkip, onDefer, onReroll,
@@ -823,6 +831,7 @@ function LedgerRow({
   onDefer: (id: string) => void;
   onReroll: (id: string) => void;
 }) {
+  const { task, flavor } = taskText(quest);
   const done = quest.status === 'completed';
   const skipped = quest.status === 'skipped';
   const isCounter = quest.targetCount > 1;
@@ -854,13 +863,13 @@ function LedgerRow({
         <Icon name={done ? 'check' : moduleIcon(quest.module.key)} size={18} />
       </div>
       <div
-        style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}
+        className="ncx-contract-text"
         onClick={() => onNavigate(questTab(quest))}
         title={`Open ${quest.module.name}`}
       >
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, minWidth: 0 }}>
-          <span className="ncx-row-title-text" style={{ fontSize: '0.875rem', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {quest.title}
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
+          <span className="ncx-row-title-text" style={{ fontSize: '0.875rem', fontWeight: 500, overflowWrap: 'anywhere' }}>
+            {task}
           </span>
           {quest.meta?.gift && (
             <span className="mono" style={{ flex: 'none', fontSize: '0.5938rem', letterSpacing: '0.14em', color: 'var(--magenta)' }}
@@ -879,16 +888,14 @@ function LedgerRow({
             </span>
           )}
         </div>
-        {/* The underlying activity — the themed title alone can be cryptic. */}
-        {!done && !skipped && quest.description && quest.description !== quest.title && (
-          <div style={{ fontSize: '0.7188rem', color: 'var(--text-dim)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {quest.description}
-          </div>
+        {!done && !skipped && flavor && (
+          <div style={{ fontSize: '0.7188rem', color: 'var(--text-dim)', marginTop: 2 }}>{flavor}</div>
         )}
         <div className="mono" style={{ fontSize: '0.5938rem', color: 'var(--text-faint)', letterSpacing: '0.14em', marginTop: 3 }}>
           {meta}
         </div>
       </div>
+      <div className="ncx-contract-actions">
       {done || skipped ? (
         <span className="mono" style={{ fontSize: '0.6875rem', color: done ? 'var(--lime)' : 'var(--text-faint)' }}>
           {done ? `+${quest.xpReward} XP` : '—'}
@@ -918,7 +925,6 @@ function LedgerRow({
         </>
       ) : (
         <>
-          <span className={`ncx-stamp flat ${quest.difficulty}`}>{quest.difficulty}</span>
           <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--lime)', width: 44, textAlign: 'right' }}>+{quest.xpReward}</span>
           <button className="btn" style={{ padding: '6px 11px' }} title="Complete" onClick={() => onComplete(quest.id)}>
             <Icon name="check" size={12} />
@@ -947,10 +953,11 @@ function LedgerRow({
             disabled={rerollTokens <= 0}
             onClick={() => onReroll(quest.id)}
           >
-            RR
+            SWAP
           </button>
         </>
       )}
+      </div>
     </div>
   );
 }

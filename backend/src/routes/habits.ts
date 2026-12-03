@@ -11,7 +11,9 @@ import { AuthRequest } from '../middleware/auth';
 import { AppError, asyncHandler } from '../middleware/errorHandler';
 import { GamificationService } from '../services/GamificationService';
 import { eddiesForReward } from '../utils/economy';
+import { addTask, questForOneOff } from '../services/tasks';
 import { startOfLocalDay } from '../utils/dates';
+import { isHabitDueToday } from '../utils/habitDue';
 
 const router = express.Router();
 
@@ -67,38 +69,6 @@ async function assertProjectOwned(userId: string, projectId: string | null | und
 const updateSchema = createSchema.partial().extend({
   isActive: z.boolean().optional(),
 });
-
-// "What habits should fire today" — encodes the cadence semantics in
-// one place so the QuestEngine (Phase 3) can reuse it.
-export function isHabitDueToday(
-  habit: { cadence: string; schedule: string | null; dueDate: Date | null },
-  today: Date = startOfLocalDay(),
-): boolean {
-  switch (habit.cadence) {
-    case 'daily':
-      return true;
-    case 'weekly': {
-      const sched = parseJson<{ daysOfWeek?: number[] }>(habit.schedule);
-      // Default to Mondays if unspecified.
-      const days = sched?.daysOfWeek ?? [1];
-      return days.includes(today.getDay());
-    }
-    case 'custom': {
-      // Custom = an explicit weekday set; recurrence throttling is handled
-      // separately by minIntervalDays at quest-generation time.
-      const sched = parseJson<{ daysOfWeek?: number[] }>(habit.schedule);
-      if (sched?.daysOfWeek?.includes(today.getDay())) return true;
-      return false;
-    }
-    case 'once': {
-      if (!habit.dueDate) return false;
-      const due = startOfLocalDay(new Date(habit.dueDate));
-      return due.getTime() === today.getTime();
-    }
-    default:
-      return false;
-  }
-}
 
 function parseJson<T>(raw: string | null): T | null {
   if (!raw) return null;
@@ -180,8 +150,8 @@ router.post('/', asyncHandler(async (req: AuthRequest, res) => {
   if (!mod) throw new AppError('Module not found', 404);
   await assertProjectOwned(userId, data.projectId);
 
-  const habit = await prisma.habit.create({
-    data: {
+  const habit = await prisma.$transaction(async (tx) => {
+    const habit = await tx.habit.create({ data: {
       userId,
       moduleId: data.moduleId,
       kind: data.kind,
@@ -203,14 +173,13 @@ router.post('/', asyncHandler(async (req: AuthRequest, res) => {
       minIntervalDays: data.minIntervalDays ?? null,
       weatherRule: data.weatherRule ? JSON.stringify(data.weatherRule) : null,
       projectId: data.projectId ?? null,
-    },
+    } });
+    await questForOneOff(tx, habit); // a due one-off goes straight onto today's board
+    return habit;
   });
   res.status(201).json({ habit: serialize(habit) });
 }));
 
-/** Server-fixed reward for a quick-captured chore (the user types a name only). */
-const QUICK_CHORE_XP = 8;
-const QUICK_CHORE_MIN = 15;
 const quickSchema = z.object({ title: z.string().min(1).max(200) });
 
 /**
@@ -224,56 +193,7 @@ const quickSchema = z.object({ title: z.string().min(1).max(200) });
  */
 router.post('/quick', asyncHandler(async (req: AuthRequest, res) => {
   const { title } = quickSchema.parse(req.body);
-  const userId = req.user!.id;
-  const today = startOfLocalDay();
-
-  // Ad-hoc chores live in the 'chores' module (the Uncategorized bucket).
-  const mod = await prisma.module.findUnique({
-    where: { userId_key: { userId, key: 'chores' } },
-    select: { id: true },
-  });
-  if (!mod) throw new AppError('module missing — re-run seed', 500);
-
-  const { habit, quest } = await prisma.$transaction(async (tx) => {
-    const habit = await tx.habit.create({
-      data: {
-        userId,
-        moduleId: mod.id,
-        kind: 'chore',
-        title,
-        cadence: 'once',
-        dueDate: today,
-        baseXp: QUICK_CHORE_XP,
-        difficulty: 'easy',
-        estMinutes: QUICK_CHORE_MIN,
-      },
-    });
-    const quest = await tx.quest.create({
-      data: {
-        userId,
-        moduleId: mod.id,
-        questDate: today,
-        title,
-        description: title,
-        difficulty: 'easy',
-        xpReward: QUICK_CHORE_XP,
-        source: 'habit',
-        sourceId: habit.id,
-        habitId: habit.id,
-        estMinutes: QUICK_CHORE_MIN,
-        carryOver: true,
-        adhoc: true,
-        originDate: today,
-      },
-    });
-    return { habit, quest };
-  });
-
-  const ws = (global as any).wsService;
-  if (ws?.broadcastGameEvent) {
-    ws.broadcastGameEvent(userId, 'quest-created', { questId: quest.id });
-  }
-
+  const { habit, quest } = await addTask(req.user!.id, { title });
   res.status(201).json({ habit: serialize(habit), quest });
 }));
 

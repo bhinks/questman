@@ -535,7 +535,7 @@ export function NpcsView() {
           );
         })
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(440px, 1fr))', gap: 12, alignItems: 'start' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(440px, 100%), 1fr))', gap: 12, alignItems: 'start' }}>
           {sorted.map(renderCard)}
         </div>
       )}

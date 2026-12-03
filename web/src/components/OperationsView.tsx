@@ -597,7 +597,7 @@ export function OperationsView() {
 
       {/* projects — 2-up grid */}
       {projects.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(440px, 1fr))', gap: 14, alignItems: 'start' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(440px, 100%), 1fr))', gap: 14, alignItems: 'start' }}>
           {projects.map(p => editingProject?.id === p.id
             ? <ProjectForm key={p.id} project={p} onClose={() => setEditingProject(null)} />
             : <ProjectCard key={p.id} project={p} chores={chores} projects={projects} choresModuleId={choresModuleId} showSugg
@@ -615,7 +615,7 @@ export function OperationsView() {
         {looseChores.length === 0
           ? <div className="mono" style={{ fontSize: '0.6875rem', color: 'var(--text-faint)' }}>Empty — everything&rsquo;s organized.</div>
           : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(420px, 1fr))', gap: 12, alignItems: 'start' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(420px, 100%), 1fr))', gap: 12, alignItems: 'start' }}>
               {looseChores.map(c => (
                 <ChoreRow key={c.id} chore={c} projects={projects} showSugg
                   editing={editingChoreId === c.id} choreBusy={busyChoreId === c.id}
