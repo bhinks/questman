@@ -12,6 +12,7 @@
  * ['insights'], ['npcs']) so mutations here keep those screens in sync.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useModuleAccess } from './AppShell';
 import { api } from '../lib/api';
 import type {
   Boss, CalendarTodayResponse, Insight, InsightsResponse, Npc,
@@ -35,6 +36,7 @@ function fmtHm(min: number): string {
 }
 
 export function CityFeed() {
+  const socialOn = useModuleAccess().moduleKeys.includes('social');
   const calendarQ = useQuery({
     queryKey: ['calendar', 'today'],
     queryFn: () => api.get<CalendarTodayResponse>('/api/calendar/today'),
@@ -51,18 +53,19 @@ export function CityFeed() {
   const npcsQ = useQuery({
     queryKey: ['npcs'],
     queryFn: () => api.get<{ npcs: Npc[] }>('/api/npcs').then(r => r.npcs),
+    enabled: socialOn,
   });
 
   const cal = calendarQ.data?.configured ? calendarQ.data.calendar : null;
   const bosses = (bossesQ.data ?? []).filter(b => b.status === 'active').slice(0, 3);
   const patterns = (insightsQ.data?.insights ?? []).filter(i => i.status === 'new').slice(0, 3);
-  const cold = (npcsQ.data ?? [])
+  const cold = (socialOn ? npcsQ.data ?? [] : [])
     .filter(n => n.daysSinceContact == null || n.daysSinceContact >= (n.cadenceDays ?? 21))
     .slice(0, 4);
 
   const allQuiet = !cal && bosses.length === 0 && patterns.length === 0 && cold.length === 0;
   // Until the first responses land, render nothing rather than ALL QUIET.
-  const settled = !calendarQ.isPending && !bossesQ.isPending && !insightsQ.isPending && !npcsQ.isPending;
+  const settled = !calendarQ.isPending && !bossesQ.isPending && !insightsQ.isPending && !npcsQ.isLoading;
 
   if (allQuiet && !settled) return null;
   if (allQuiet) {

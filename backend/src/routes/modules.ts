@@ -66,6 +66,10 @@ router.put('/:id', asyncHandler(async (req: AuthRequest, res) => {
       config: data.config !== undefined ? JSON.stringify(data.config) : undefined,
     },
   });
+  // Switched off: its unfinished quests leave the board too (they come back with the section).
+  if (data.isEnabled === false) {
+    await prisma.quest.deleteMany({ where: { userId: req.user!.id, moduleId: existing.id, status: 'pending' } });
+  }
   res.json({ module: updated });
 }));
 

@@ -162,7 +162,7 @@ export function useModuleAccess(): ModuleAccess {
   const { user } = useAuth();
   const modulesQ = useQuery({
     queryKey: ['modules'],
-    queryFn: () => api.get<{ modules: Array<{ key: string }> }>('/api/modules').then(r => r.modules),
+    queryFn: () => api.get<{ modules: Array<{ key: string; isEnabled: boolean }> }>('/api/modules').then(r => r.modules),
     staleTime: 5 * 60_000,
   });
   const u = user as (typeof user & { allowedModuleKeys?: unknown }) | null;
@@ -179,7 +179,7 @@ export function useModuleAccess(): ModuleAccess {
   const restricted = !!u && u.role !== 'admin' && Array.isArray(allowlist);
   const ready = modulesQ.isSuccess;
   return useMemo(() => {
-    const moduleKeys = (modulesQ.data ?? []).map(m => m.key);
+    const moduleKeys = (modulesQ.data ?? []).filter(m => m.isEnabled).map(m => m.key);
     return {
       ready, restricted, moduleKeys,
       visibleTabIds: visibleTabsFor(moduleKeys, restricted),

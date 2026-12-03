@@ -26,6 +26,7 @@ import type { DisplaySettings, SettingsResponse } from '../lib/api';
 import { AiCalibrationPanel } from './AiCalibration';
 import { DayPlanPanel } from './DayPlanPanel';
 import { ApiKeyPanel } from './ApiKeyPanel';
+import { SectionsPanel } from './SectionsPanel';
 import { IntegrationsPanel } from './IntegrationsPanel';
 import { Icon } from './Icon';
 
@@ -138,6 +139,8 @@ export function CalibrationView({ restricted = false }: { restricted?: boolean }
 
   return (
     <div className="qm-stagger" style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+      <SectionsPanel />
+
       {/* ---- AI Calibration, integrations and API keys: not for restricted members ---- */}
       {!restricted && (
         <>

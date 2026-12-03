@@ -808,7 +808,10 @@ export class QuestEngine {
       logger.warn(`[QuestEngine] workout candidate builder failed: ${err?.message ?? err}`);
     }
 
-    return out;
+    const off = new Set((await this.prisma.module.findMany({
+      where: { userId, isEnabled: false }, select: { key: true },
+    })).map(m => m.key));
+    return out.filter(c => !off.has(c.moduleKey));
   }
 
   // -------------------------------------------------------------------
