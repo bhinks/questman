@@ -11,7 +11,6 @@ import { eddiesForReward } from '../utils/economy';
 import { startOfLocalDay, daysAgoLocal } from '../utils/dates';
 import { config } from '../config';
 import { completeProjectTaskAfterQuest } from '../routes/projects';
-import { markBillPaid } from '../routes/recurring';
 
 const router = express.Router();
 let _engine: QuestEngine | null = null;
@@ -183,11 +182,6 @@ router.post('/:id/complete', asyncHandler(async (req: AuthRequest, res) => {
     // same tx (closed loop both ways; advances sequenced projects).
     if (quest.source === 'project' && quest.sourceId) {
       await completeProjectTaskAfterQuest(tx, userId, quest.sourceId);
-    }
-
-    // If this quest is a recurring-bill reminder, stamp the bill paid.
-    if (quest.source === 'bill' && quest.sourceId) {
-      await markBillPaid(tx, userId, quest.sourceId);
     }
 
     // Award XP via central service.
@@ -425,12 +419,9 @@ router.post('/:id/progress', asyncHandler(async (req: AuthRequest, res) => {
           data: { isActive: false },
         });
       }
-      // Mirror the project-task + bill side effects from /complete on the completing tick.
+      // Mirror the project-task side effects from /complete on the completing tick.
       if (quest.source === 'project' && quest.sourceId) {
         await completeProjectTaskAfterQuest(tx, userId, quest.sourceId);
-      }
-      if (quest.source === 'bill' && quest.sourceId) {
-        await markBillPaid(tx, userId, quest.sourceId);
       }
     }
 
@@ -600,12 +591,10 @@ router.get('/plan', asyncHandler(async (req: AuthRequest, res) => {
       const carriedDays = Math.max(0, Math.round((today.getTime() - startOfLocalDay(q.originDate).getTime()) / 86_400_000));
       s += Math.min(4, carriedDays) * 600;
     }
-    // Hard deadlines rank above nice-to-haves: bill reminders are due-dated.
-    if (q.source === 'bill') s += 800;
     // Tomorrow's forecast blocks this outdoor quest → today's the day.
     if (lastClearIds.has(q.id)) s += 1_200;
     // It's a genuinely nice day out — float outdoor tasks up so we don't
-    // waste it. Weighted above bills and short carry-overs (weather is the
+    // waste it. Weighted above short carry-overs (weather is the
     // one deadline that ignores the to-do list), below multi-day neglect.
     if (niceToday && outdoorIds.has(q.id)) s += 1_500;
     if (windowOpenNow(meta)) s += 1_000;

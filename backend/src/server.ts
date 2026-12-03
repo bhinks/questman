@@ -17,9 +17,6 @@ import { WebSocketService } from './services/WebSocketService';
 
 // Routes
 import authRoutes from './routes/auth';
-import transactionRoutes from './routes/transactions';
-import categoryRoutes from './routes/categories';
-import importRoutes from './routes/import';
 import playerRoutes from './routes/player';
 import moduleRoutes from './routes/modules';
 import habitRoutes from './routes/habits';
@@ -40,8 +37,6 @@ import antigoalRoutes from './routes/antigoals';
 import handlerRoutes from './routes/handler';
 import insightRoutes from './routes/insights';
 import debriefRoutes from './routes/debrief';
-import budgetRoutes from './routes/budgets';
-import recurringRoutes from './routes/recurring';
 import settingsRoutes from './routes/settings';
 import focusRoutes from './routes/focus';
 import adminRoutes from './routes/admin';
@@ -124,9 +119,6 @@ const gate = (route: string) => {
 
 // API Routes
 app.use('/api/auth', sensitiveLimiter, authRoutes);
-app.use('/api/transactions', authMiddleware, gate('/api/transactions'), transactionRoutes);
-app.use('/api/categories', authMiddleware, gate('/api/categories'), categoryRoutes);
-app.use('/api/import', authMiddleware, gate('/api/import'), importRoutes);
 app.use('/api/player', authMiddleware, playerRoutes);
 app.use('/api/modules', authMiddleware, moduleRoutes);
 app.use('/api/habits', authMiddleware, gate('/api/habits'), habitRoutes);
@@ -153,8 +145,6 @@ app.use('/api/handler/persona', authMiddleware, restrictWrittenKeys(RESTRICTED_H
 app.use('/api/handler', authMiddleware, handlerRoutes);
 app.use('/api/insights', authMiddleware, gate('/api/insights'), insightRoutes);
 app.use('/api/debrief', authMiddleware, debriefRoutes);
-app.use('/api/budgets', authMiddleware, gate('/api/budgets'), budgetRoutes);
-app.use('/api/recurring', authMiddleware, gate('/api/recurring'), recurringRoutes);
 // Settings: a restricted member may only write the display and R&R knobs
 // (restrictSettingsWrite; the AI, Ollama, calendar and health-pull fields are
 // server-side spend or server-side fetches). Rotating the ingest token and

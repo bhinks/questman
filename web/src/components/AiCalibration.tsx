@@ -8,7 +8,7 @@
  *     feature degrades to its deterministic path.
  *   - SUBSYSTEMS: the Handler (daily rundown + weekly debrief) and Quest
  *     Synthesis (AI-selected + themed daily missions).
- *   - DATA ACCESS GRANTS: per-domain consent — Vault (finance), Biometrics
+ *   - DATA ACCESS GRANTS: per-domain consent — Biometrics
  *     (vitals + workouts), Contacts (social). Revoked domains are never sent
  *     to the model; their quests still generate deterministically.
  *   - PROVIDER & BUDGET: Anthropic cloud (with per-tier model overrides) or
@@ -223,14 +223,6 @@ export function AiCalibrationPanel() {
             />
 
             <SubHeader label="DATA ACCESS GRANTS" serial="PER-DOMAIN CONSENT" />
-            <ToggleRow
-              label="VAULT"
-              hint="FINANCIALS · SPEND / BUDGETS / BILLS"
-              on={local.aiAccessFinance}
-              readoutOn="OPEN"
-              readoutOff="SEALED"
-              onSet={v => apply({ aiAccessFinance: v })}
-            />
             <ToggleRow
               label="BIOMETRICS"
               hint="VITALS + WORKOUTS"

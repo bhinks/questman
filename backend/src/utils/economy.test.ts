@@ -29,13 +29,12 @@ describe('economy math', () => {
 });
 
 describe('aiGrants filter', () => {
-  const grants = { aiAccessHealth: false, aiAccessSocial: true, aiAccessFinance: false, aiAccessCalendar: false };
+  const grants = { aiAccessHealth: false, aiAccessSocial: true, aiAccessCalendar: false };
 
   it('untagged lines always pass; tagged lines obey their grant', () => {
     expect(grantAllowed(undefined, grants)).toBe(true);
     expect(grantAllowed('social', grants)).toBe(true);
     expect(grantAllowed('health', grants)).toBe(false);
-    expect(grantAllowed('finance', grants)).toBe(false);
   });
 
   it('applyGrants drops disallowed lines and strips to text', () => {
@@ -43,7 +42,6 @@ describe('aiGrants filter', () => {
       { text: 'general' },
       { text: 'health line', domain: 'health' },
       { text: 'social line', domain: 'social' },
-      { text: 'finance line', domain: 'finance' },
     ], grants);
     expect(out).toEqual(['general', 'social line']);
   });

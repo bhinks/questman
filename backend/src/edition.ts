@@ -1,5 +1,5 @@
 /**
- * The Novaverse edition (QUESTMAN_EDITION=novaverse): the same app with the money, media,
+ * The Novaverse edition (QUESTMAN_EDITION=novaverse): the same app with the media,
  * gift and live-AI parts switched off for the whole site, hosted for many members.
  *
  *   - Sign-in: Caddy's forward_auth names the member (X-Nova-User-*), and X-Edge-Proof shows the
@@ -17,7 +17,7 @@ import type { Request, Response, NextFunction } from 'express';
 export const NOVAVERSE = process.env.QUESTMAN_EDITION === 'novaverse';
 
 /** Modules that don't exist in this edition. */
-export const OFF_MODULES: readonly string[] = NOVAVERSE ? ['finance', 'media'] : [];
+export const OFF_MODULES: readonly string[] = NOVAVERSE ? ['media'] : [];
 
 const OPEN_ROUTES = [
   '/api/player', '/api/modules', '/api/habits', '/api/workouts', '/api/goals', '/api/quests',

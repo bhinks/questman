@@ -34,7 +34,6 @@ export interface AiSettings {
   aiQuestsEnabled: boolean;
   handlerEnabled: boolean;
   handlerPersona: string;
-  aiAccessFinance: boolean;
   aiAccessHealth: boolean;
   aiAccessSocial: boolean;
   aiAccessCalendar: boolean;
@@ -59,7 +58,6 @@ export const AI_DEFAULTS: AiSettings = {
   aiQuestsEnabled: false,
   handlerEnabled: false,
   handlerPersona: 'rogue_ai',
-  aiAccessFinance: false,
   aiAccessHealth: false,
   aiAccessSocial: false,
   aiAccessCalendar: false,
@@ -78,7 +76,6 @@ export const AI_SETTINGS_SELECT = {
   aiQuestsEnabled: true,
   handlerEnabled: true,
   handlerPersona: true,
-  aiAccessFinance: true,
   aiAccessHealth: true,
   aiAccessSocial: true,
   aiAccessCalendar: true,

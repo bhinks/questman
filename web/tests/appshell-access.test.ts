@@ -8,11 +8,10 @@
 import { describe, it, expect } from 'vitest';
 import { visibleTabsFor, pinnedTabsFor, quickAddFor } from '../src/components/AppShell';
 
-const ALL_KEYS = ['finance', 'fitness', 'habits', 'chores', 'projects', 'media', 'vitals', 'social', 'steam'];
+const ALL_KEYS = ['fitness', 'habits', 'chores', 'projects', 'media', 'vitals', 'social', 'steam'];
 const ALL_TABS = [
   'today', 'bosses', 'handler',
   'habits', 'operations', 'health', 'media', 'social', 'steam',
-  'overview', 'budgets', 'bills', 'savings',
   'progress', 'shop', 'calibration',
 ];
 
@@ -20,7 +19,7 @@ describe('visibleTabsFor', () => {
   it('a chores-only restricted kid sees exactly today, operations, progress, shop, calibration', () => {
     const ids = visibleTabsFor(['chores'], true);
     expect([...ids].sort()).toEqual(['calibration', 'operations', 'progress', 'shop', 'today']);
-    for (const hidden of ['habits', 'bosses', 'handler', 'overview', 'health']) {
+    for (const hidden of ['habits', 'bosses', 'handler', 'health']) {
       expect(ids.has(hidden), hidden).toBe(false);
     }
   });

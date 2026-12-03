@@ -44,7 +44,6 @@ const WEEK_MS = 7 * 86400000;
 /** Module accent colors for the XP BY MODULE meters. */
 const MODULE_COLORS: Record<string, string> = {
   fitness:  'var(--lime)',
-  finance:  'var(--cyan)',
   habits:   'var(--violet)',
   chores:   'var(--teal)',
   projects: 'var(--blue)',

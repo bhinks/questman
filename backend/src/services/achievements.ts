@@ -50,7 +50,6 @@ export interface AchievementStats {
   mediaDone: number;
   interactions: number;
   milestonesDone: number;
-  transactions: number;
   lifetimeEddiesEarned: number;
   purchasesCount: number;
   purchaseCategories: Set<string>;
@@ -174,8 +173,6 @@ const ALL_ACHIEVEMENTS: AchievementDef[] = [
   // --- Domain: projects --------------------------------------------------
   threshold('milestone_1', 'Mission Accomplished', 'Complete a project milestone.', 'flag', 'silver', s => s.milestonesDone, 1, 'milestones'),
 
-  // --- Domain: finance ---------------------------------------------------
-  threshold('transaction_1', 'Follow the Money', 'Import your first transaction.', 'file', 'bronze', s => s.transactions, 1, 'imported'),
 
   // --- Economy: the Shop -------------------------------------------------
   {
@@ -219,8 +216,7 @@ const ALL_ACHIEVEMENTS: AchievementDef[] = [
 
 /** The catalog, minus achievements for modules this edition doesn't have. */
 export const ACHIEVEMENTS: AchievementDef[] = ALL_ACHIEVEMENTS.filter(a =>
-  !(OFF_MODULES.includes('media') && a.key.startsWith('media_')) &&
-  !(OFF_MODULES.includes('finance') && a.key.startsWith('transaction_')));
+  !(OFF_MODULES.includes('media') && a.key.startsWith('media_')));
 
 export const ACHIEVEMENTS_BY_KEY: Record<string, AchievementDef> =
   Object.fromEntries(ACHIEVEMENTS.map(a => [a.key, a]));
@@ -251,7 +247,6 @@ export async function buildStats(
     mediaDone,
     interactions,
     milestonesDone,
-    transactions,
     eddiesAgg,
     purchases,
   ] = await Promise.all([
@@ -270,7 +265,6 @@ export async function buildStats(
     prisma.mediaItem.count({ where: { userId, status: 'done' } }),
     prisma.interaction.count({ where: { userId } }),
     prisma.milestone.count({ where: { userId, done: true } }),
-    prisma.transaction.count({ where: { userId } }),
     prisma.walletLedger.aggregate({
       where: { userId, amount: { gt: 0 } },
       _sum: { amount: true },
@@ -292,7 +286,6 @@ export async function buildStats(
     mediaDone,
     interactions,
     milestonesDone,
-    transactions,
     lifetimeEddiesEarned: eddiesAgg._sum.amount ?? 0,
     purchasesCount: purchases.length,
     purchaseCategories: new Set(purchases.map(p => p.category)),

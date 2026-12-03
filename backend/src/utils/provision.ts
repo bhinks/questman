@@ -11,7 +11,6 @@
 import { PrismaClient } from '@prisma/client';
 
 export const MODULE_SEEDS = [
-  { key: 'finance',  name: 'Finance',  icon: 'layers', color: 'var(--cyan)',    sortOrder: 0 },
   { key: 'fitness',  name: 'Fitness',  icon: 'target', color: 'var(--lime)',    sortOrder: 1 },
   { key: 'habits',   name: 'Habits',   icon: 'check',  color: 'var(--violet)',  sortOrder: 2 },
   { key: 'chores',   name: 'Chores',   icon: 'list',   color: 'var(--magenta)', sortOrder: 3 },

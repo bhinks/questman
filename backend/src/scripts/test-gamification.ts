@@ -42,11 +42,11 @@ async function main() {
   });
   console.log('After +25 fitness:', { level: a.level, totalXp: a.totalXp, streak: a.currentStreak, domain: a.domainXp });
 
-  // Award 2: 80 XP, finance module — crosses to level 2 (threshold = 100)
+  // Award 2: 80 XP, chores module — crosses to level 2 (threshold = 100)
   const b = await game.awardXp(user.id, {
-    amount: 80, reason: 'quest_complete', module: 'finance',
+    amount: 80, reason: 'quest_complete', module: 'chores',
   });
-  console.log('After +80 finance:', { level: b.level, totalXp: b.totalXp, leveledUp: b.leveledUp, prev: b.previousLevel, domain: b.domainXp });
+  console.log('After +80 chores:', { level: b.level, totalXp: b.totalXp, leveledUp: b.leveledUp, prev: b.previousLevel, domain: b.domainXp });
 
   // Same-day repeat — streak should stay at 1
   const c = await game.awardXp(user.id, {

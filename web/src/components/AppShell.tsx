@@ -2,7 +2,7 @@
  * AppShell — the NIGHT CITY deck (design handoff, pixel-faithful).
  *
  * Layout: [ 240px deck | main(topbar / content) ] over a bottom status rail.
- *   - Deck: brand lockup, 5 nav groups (OPS / LIFE / VAULT / PROGRESSION /
+ *   - Deck: brand lockup, 4 nav groups (OPS / LIFE / PROGRESSION /
  *     SYSTEM), arrow-wedge items, and the runner ID card pinned bottom
  *     (hex level badge, handle, slim segmented XP bar, LVL/streak/eddies).
  *   - Topbar: 3 hairline-divided cells — screen title + DAY serial, compact
@@ -33,7 +33,6 @@ interface AppShellProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
   children: React.ReactNode;
-  onUpload: () => void;
   /** Open the FOCUS CHAMBER (arbitrary pomodoro — no preselected target). */
   onJackIn: () => void;
   /** Open quick-capture (jot a one-off chore from anywhere). */
@@ -75,10 +74,6 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
     ['media', 'Media', 'play'], ['social', 'Social', 'flag'],
     ['steam', 'Steam', 'target'],
   ]},
-  { group: 'VAULT', items: [
-    ['overview', 'Finance', 'wallet'], ['budgets', 'Budgets', 'gauge'],
-    ['bills', 'Bills', 'clock'], ['savings', 'Savings', 'trend'],
-  ]},
   { group: 'PROGRESSION', items: [
     ['progress', 'Street Cred', 'trophy'], ['shop', 'Shop', 'bag'],
   ]},
@@ -107,7 +102,6 @@ const MODULE_TO_TABS: Record<string, string[]> = {
   media:    ['media'],
   social:   ['social'],
   steam:    ['steam'],
-  finance:  ['overview', 'budgets', 'bills', 'savings'],
 };
 
 /** Tab IDs that are always shown regardless of module access. */
@@ -201,8 +195,6 @@ const SCREEN_TITLES: Record<string, string> = {
   social: 'LIFE // CREW', steam: 'LIFE // STEAM',
   progress: 'PROGRESS // STREET CRED',
   shop: 'SHOP // NIGHT MARKET',
-  overview: 'VAULT // FINANCE', budgets: 'VAULT // BUDGETS',
-  bills: 'VAULT // BILLS', savings: 'VAULT // SAVINGS',
   calibration: 'SYS // SETTINGS',
 };
 
@@ -251,7 +243,7 @@ function PetWidget({ pet }: { pet: PetMeta }) {
   );
 }
 
-export function AppShell({ activeTab, onTabChange, children, onUpload, onJackIn, onQuickAdd, access }: AppShellProps) {
+export function AppShell({ activeTab, onTabChange, children, onJackIn, onQuickAdd, access }: AppShellProps) {
   const qc = useQueryClient();
   const { user, logout, logoutAll } = useAuth();
   const [uplink, setUplink] = useState(true);
@@ -462,12 +454,6 @@ export function AppShell({ activeTab, onTabChange, children, onUpload, onJackIn,
               >
                 <Icon name="zap" size={15} />
               </button>
-              {/* Import lands on the finance overview: only when that tab is visible. */}
-              {visibleTabIds.has('overview') && (
-                <button className="btn btn-ghost icon-btn" onClick={onUpload} title="Import transactions (CSV/XLSX)">
-                  <Icon name="upload" size={15} />
-                </button>
-              )}
               {/* The bell opens the Handler feed, which restricted members do not have. */}
               {!restricted && (
                 <button

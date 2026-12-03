@@ -3,8 +3,8 @@ import { buildDailyBrief, buildWeeklyBrief } from './handler';
 import type { DailyDigest, WeeklyDigest } from './digest';
 import type { DomainGrants } from './aiGrants';
 
-const ALL_OFF: DomainGrants = { aiAccessHealth: false, aiAccessSocial: false, aiAccessFinance: false, aiAccessCalendar: false };
-const ALL_ON: DomainGrants = { aiAccessHealth: true, aiAccessSocial: true, aiAccessFinance: true, aiAccessCalendar: true };
+const ALL_OFF: DomainGrants = { aiAccessHealth: false, aiAccessSocial: false, aiAccessCalendar: false };
+const ALL_ON: DomainGrants = { aiAccessHealth: true, aiAccessSocial: true, aiAccessCalendar: true };
 
 // A digest deliberately loaded with sensitive data from every gated domain.
 const DAILY: DailyDigest = {
@@ -23,14 +23,13 @@ const WEEKLY: WeeklyDigest = {
   questsCompleted: 12, questsSkipped: 2, questsExpired: 1, completionRate: 80,
   currentStreak: 4, overclockStreak: 3,
   workouts: 5, bossDamageEvents: 4, bossesDefeated: 1, achievementsUnlocked: 2,
-  spendTotal: 750, topCategories: [{ name: 'Cyberware', amount: 480 }],
   vitals: { sleepAvg: 7, moodAvg: 4, weightDelta: -1 },
   activeDays: 6,
 };
 
 // Substrings that MUST NOT appear once their domain grant is sealed.
 const DAILY_LEAKS = ['Energy reads', 'Judy Alvarez', 'Calendar:', '2:00 PM'];
-const WEEKLY_LEAKS = ['Spend this week', 'Cyberware', '$750', 'Avg sleep', 'Workouts logged'];
+const WEEKLY_LEAKS = ['Avg sleep', 'Workouts logged'];
 
 describe('AI privacy — sealed domains never reach the brief', () => {
   it('daily brief drops every gated line when all grants are off', () => {
@@ -55,7 +54,7 @@ describe('AI privacy — sealed domains never reach the brief', () => {
   });
 
   it('each domain gates independently', () => {
-    // Only health granted → energy/sleep/workouts show, finance/social/calendar don't.
+    // Only health granted → energy/sleep/workouts show, social/calendar don't.
     const onlyHealth: DomainGrants = { ...ALL_OFF, aiAccessHealth: true };
     const daily = buildDailyBrief(DAILY, onlyHealth);
     expect(daily).toContain('Energy reads');
@@ -64,6 +63,5 @@ describe('AI privacy — sealed domains never reach the brief', () => {
 
     const weekly = buildWeeklyBrief(WEEKLY, [], onlyHealth);
     expect(weekly).toContain('Workouts logged');
-    expect(weekly).not.toContain('Spend this week'); // finance still sealed
   });
 });

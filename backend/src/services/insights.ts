@@ -28,17 +28,15 @@ type Db = PrismaClient | Tx;
  * domain (AI Calibration). Insight GENERATION is deterministic server math
  * and is not gated — only what gets sent to the model is.
  */
-export const INSIGHT_KIND_DOMAINS: Record<string, Array<'finance' | 'health' | 'social'>> = {
-  sleep_spend: ['health', 'finance'],
+export const INSIGHT_KIND_DOMAINS: Record<string, Array<'health' | 'social'>> = {
   sleep_mood: ['health'],
   gym_mood: ['health'],
-  budget: ['finance'],
   social: ['social'],
 };
 
 export function insightAllowedForAi(
   kind: string,
-  access: { finance: boolean; health: boolean; social: boolean },
+  access: { health: boolean; social: boolean },
 ): boolean {
   return (INSIGHT_KIND_DOMAINS[kind] ?? []).every(d => access[d]);
 }
@@ -92,8 +90,6 @@ export async function generateInsightsForWeek(
 // must be an existing, enabled module; xp is server-fixed and small.
 const ACTION_TEMPLATES: Record<Exclude<InsightActionType, 'none'>, { moduleKey: string; title: string; xp: number; difficulty: string }> = {
   reach_out:     { moduleKey: 'social',  title: 'Reach out to a contact going cold', xp: 15, difficulty: 'easy' },
-  review_budget: { moduleKey: 'finance', title: 'Review the budget running hot',       xp: 15, difficulty: 'easy' },
-  review_spend:  { moduleKey: 'finance', title: 'Review the last few days of spending', xp: 15, difficulty: 'easy' },
   log_sleep:     { moduleKey: 'vitals',  title: 'Log tonight\'s sleep',                 xp: 10, difficulty: 'easy' },
 };
 

@@ -10,7 +10,7 @@
  *                          the voice switcher (owned voices selectable;
  *                          Night-Market voices shown locked + price).
  *   MISSION STRIP (full) — the selected week's KPI tiles + week selector +
- *                          a vitals / top-spend inset (DebriefView's stats grid,
+ *                          a vitals inset (DebriefView's stats grid,
  *                          flattened into a band).
  *   PATTERNS (full)      — a row of slim "possible pattern" insight cards
  *                          (the old Net insights feed, de-duplicated to live
@@ -28,7 +28,6 @@
  */
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { NOVAVERSE } from '../lib/edition';
 import { api } from '../lib/api';
 import type {
   Insight,
@@ -211,7 +210,7 @@ export function HandlerView() {
         ) : insights.length === 0 ? (
           <Splash>
             NO PATTERNS DETECTED — the analyzer needs ~2 weeks of logged data
-            (sleep, mood{NOVAVERSE ? '' : ', spend'}) before it surfaces anything.
+            (sleep, mood) before it surfaces anything.
           </Splash>
         ) : (
           <div className="hpat">
@@ -451,7 +450,6 @@ function MissionTiles({ stats }: { stats: WeeklyStats | null }) {
   const completionPct = Math.round(stats.completionRate ?? 0);
   const v = stats.vitals;
   const hasVitals = v && (v.sleepAvg != null || v.moodAvg != null || v.weightDelta != null);
-  const topCats = stats.topCategories ?? [];
 
   return (
     <>
@@ -463,21 +461,14 @@ function MissionTiles({ stats }: { stats: WeeklyStats | null }) {
         <StatTile label="WORKOUTS" value={stats.workouts.toLocaleString()} color="var(--magenta)" icon="flame" />
         <StatTile label="BOSSES" value={stats.bossesDefeated.toLocaleString()} color="var(--violet)" icon="target" />
         <StatTile label="BADGES" value={stats.achievementsUnlocked.toLocaleString()} color="var(--amber)" icon="trophy" />
-        <StatTile label="SPEND" value={`$${stats.spendTotal.toLocaleString()}`} color="var(--text-dim)" icon="trend" />
         <StatTile label="ACTIVE" value={`${stats.activeDays}/7`} color="var(--cyan)" icon="flag" />
       </div>
-      <div className="panel-inset" style={{ padding: '9px 14px', display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'center' }}>
-        {hasVitals && <span className="kicker" style={{ color: 'var(--text-faint)' }}>VITALS</span>}
+      {hasVitals && <div className="panel-inset" style={{ padding: '9px 14px', display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'center' }}>
+        <span className="kicker" style={{ color: 'var(--text-faint)' }}>VITALS</span>
         {v?.sleepAvg != null && <Vital label="SLEEP" value={`${v.sleepAvg.toFixed(1)} h`} />}
         {v?.moodAvg != null && <Vital label="MOOD" value={v.moodAvg.toFixed(1)} />}
         {v?.weightDelta != null && <Vital label="WEIGHT Δ" value={`${v.weightDelta > 0 ? '+' : ''}${v.weightDelta.toFixed(1)}`} />}
-        {topCats.length > 0 && <span className="kicker" style={{ color: 'var(--text-faint)', marginLeft: 'auto' }}>TOP SPEND</span>}
-        {topCats.map((c, i) => (
-          <span key={`${c.name}-${i}`} className="mono" style={{ fontSize: '0.6562rem', color: 'var(--text-dim)' }}>
-            {c.name} <span style={{ color: 'var(--amber)', fontWeight: 700 }}>${c.amount.toLocaleString()}</span>
-          </span>
-        ))}
-      </div>
+      </div>}
     </>
   );
 }

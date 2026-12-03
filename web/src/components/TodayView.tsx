@@ -30,7 +30,6 @@ const MODULE_ICONS: Record<string, string> = {
   habits: 'check',
   chores: 'list',
   fitness: 'spark',
-  finance: 'wallet',
   projects: 'grid',
   media: 'play',
   vitals: 'heart',
@@ -43,10 +42,8 @@ const moduleIcon = (key: string): string => MODULE_ICONS[key] ?? 'target';
 const MODULE_TAB: Record<string, string> = {
   habits: 'habits', chores: 'operations', projects: 'operations',
   fitness: 'health', vitals: 'health', media: 'media', social: 'social',
-  finance: 'overview',
 };
 function questTab(q: { source: string; module: { key: string } }): string {
-  if (q.source === 'bill') return 'bills';
   return MODULE_TAB[q.module.key] ?? 'today';
 }
 
@@ -851,7 +848,6 @@ function LedgerRow({
           quest.module.name.toUpperCase(),
           quest.difficulty.toUpperCase(),
           quest.estMinutes != null ? `EST ${quest.estMinutes}M` : null,
-          quest.source === 'bill' ? 'DUE' : null,
           quest.meta?.bestWindow ? `BEST WINDOW ${quest.meta.bestWindow}` : null,
           isCounter ? `${shown}/${quest.targetCount} CHECKED` : null,
         ].filter(Boolean).join(' · ');

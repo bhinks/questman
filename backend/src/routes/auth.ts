@@ -134,7 +134,6 @@ router.post('/register', asyncHandler(async (req, res) => {
   });
 
   // Create default categories
-  await createDefaultCategories(user.id);
 
   // Provision the life-hub: modules + player profile + vitals metric set.
   // Without modules, quest generation (moduleIdFor) would throw for this
@@ -299,7 +298,6 @@ router.post('/sso', asyncHandler(async (req, res) => {
       select: { id: true, email: true, tokenVersion: true, password: true, role: true },
     });
     // Default categories only for a brand-new account (createMany isn't idempotent).
-    await createDefaultCategories(user.id);
   }
 
   // NovaID claims, applied on every SSO login. `modules` absent leaves the
@@ -449,30 +447,6 @@ router.put('/settings', authMiddleware, asyncHandler(async (req: AuthRequest, re
   });
 }));
 
-// Create default categories for new user
-async function createDefaultCategories(userId: string) {
-  const defaultCategories = [
-    { name: 'Food & Dining', icon: 'chef', color: '#ff6b6b' },
-    { name: 'Transportation', icon: 'car', color: '#4ecdc4' },
-    { name: 'Shopping', icon: 'bag', color: '#45b7d1' },
-    { name: 'Entertainment', icon: 'tv', color: '#96ceb4' },
-    { name: 'Bills & Utilities', icon: 'zap', color: '#feca57' },
-    { name: 'Healthcare', icon: 'heart', color: '#ff9ff3' },
-    { name: 'Education', icon: 'book', color: '#54a0ff' },
-    { name: 'Travel', icon: 'plane', color: '#5f27cd' },
-    { name: 'Income', icon: 'wallet', color: '#00d2d3' },
-    { name: 'Investments', icon: 'trend', color: '#ff9f43' },
-    { name: 'Subscriptions', icon: 'repeat', color: '#ee5a52' },
-    { name: 'Other', icon: 'spark', color: '#a55eea' }
-  ];
 
-  await prisma.category.createMany({
-    data: defaultCategories.map(cat => ({
-      userId,
-      ...cat,
-      isSystem: true
-    }))
-  });
-}
 
 export default router;

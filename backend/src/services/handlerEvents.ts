@@ -16,7 +16,7 @@
  * Gating mirrors the daily rundown: the SYS//CAL master switch + handler
  * toggle + provider availability + the daily token cap (enforced in the LLM
  * gateway) all apply. AI Calibration redaction applies too — an event that
- * exposes a data domain the user hasn't granted (health / social / finance) is
+ * exposes a data domain the user hasn't granted (health / social) is
  * dropped here, before the model ever sees it.
  *
  * Which voice produced each line is persisted on HandlerMessage.persona so the

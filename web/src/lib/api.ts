@@ -83,40 +83,11 @@ async function request<T>(
   return payload as T;
 }
 
-/**
- * multipart/form-data POST — for file uploads (e.g. CSV import). We let
- * the browser set the Content-Type (with the boundary); setting it by
- * hand breaks the multipart parse. `fields` values that aren't Files are
- * appended as strings, so pass pre-stringified JSON for object fields.
- */
-async function upload<T>(
-  path: string,
-  fields: Record<string, string | Blob>,
-): Promise<T> {
-  const form = new FormData();
-  for (const [k, v] of Object.entries(fields)) form.append(k, v);
-
-  const res = await fetch(`${API_BASE}${path}`, { method: 'POST', body: form, credentials: 'include' });
-
-  let payload: any = null;
-  const text = await res.text();
-  if (text) { try { payload = JSON.parse(text); } catch { payload = text; } }
-
-  if (!res.ok) {
-    const msg = (payload && typeof payload === 'object' && 'error' in payload)
-      ? String(payload.error)
-      : `Upload failed: ${res.status}`;
-    throw new ApiError(msg, res.status, payload?.errors);
-  }
-  return payload as T;
-}
-
 export const api = {
   get:  <T = unknown>(path: string)            => request<T>('GET',    path),
   post: <T = unknown>(path: string, body?: unknown) => request<T>('POST',   path, body),
   put:  <T = unknown>(path: string, body?: unknown) => request<T>('PUT',    path, body),
   del:  <T = unknown>(path: string)            => request<T>('DELETE', path),
-  upload,
 };
 
 // ---- shared response types (a slim subset; routes return more) ------
@@ -316,7 +287,7 @@ export interface PlayerStats {
 export interface Module {
   id: string;
   userId: string;
-  key: string;       // "finance" | "fitness" | "habits" | "chores"
+  key: string;       // "fitness" | "habits" | "chores"
   name: string;
   icon: string | null;
   color: string | null;
@@ -331,7 +302,7 @@ export interface Quest {
   description: string;
   difficulty: 'easy' | 'medium' | 'hard';
   xpReward: number;
-  source: 'habit' | 'goal' | 'workout' | 'finance' | 'project' | 'media' | 'npc' | 'vitals' | 'ai' | 'rule' | 'insight' | 'bill';
+  source: 'habit' | 'goal' | 'workout' | 'project' | 'media' | 'npc' | 'vitals' | 'ai' | 'rule' | 'insight';
   sourceId: string | null;
   status: 'pending' | 'completed' | 'skipped' | 'expired';
   target: number;
@@ -575,50 +546,6 @@ export interface Habit {
   // "Operations": attached project (null = Uncategorized).
   projectId: string | null;
 }
-// ---- finance: transactions + CSV import ----------------------------
-
-export interface ApiTransaction {
-  id: string;
-  date: string;            // ISO
-  description: string;
-  descriptionNormalized: string | null;
-  amount: number;          // +income, -expense
-  categoryId: string | null;
-  category: { id: string; name: string; color: string | null; icon: string | null } | null;
-  vendor: { id: string; name: string } | null;
-  // Finance depth: exclusion + chore/project links + source account.
-  excluded: boolean;
-  account: string | null;
-  projectId: string | null;
-  choreId: string | null;
-  project: { id: string; name: string } | null;
-  chore: { id: string; title: string } | null;
-  isWasteful: boolean;
-  notes: string | null;
-}
-export interface TransactionListResponse {
-  transactions: ApiTransaction[];
-  pagination: { page: number; limit: number; total: number; totalPages: number; hasNext: boolean; hasPrev: boolean };
-}
-export interface ImportPreviewResponse {
-  suggestedMapping: { date: string; description: string; amount: string; category?: string; vendor?: string; notes?: string };
-  columns: string[];
-  detectedFormat: 'csv' | 'excel';
-  stats: { totalRows: number; hasHeaders: boolean };
-}
-export interface ImportResultResponse {
-  message: string;
-  result: {
-    importId: string;
-    filename: string;
-    totalProcessed: number;
-    imported: number;
-    duplicatesSkipped: number;
-    errors: number;
-    warnings: string[];
-  };
-}
-
 export interface WeatherToday {
   configured: boolean;
   weather: {
@@ -741,7 +668,6 @@ export interface AiSettings {
   aiEnabled: boolean;        // master breaker — off = zero LLM calls anywhere
   aiQuestsEnabled: boolean;  // AI-selected + themed daily quests
   handlerEnabled: boolean;   // Handler daily rundown + weekly debrief
-  aiAccessFinance: boolean;  // grant: Vault (finance) data
   aiAccessHealth: boolean;   // grant: Vitals + Workouts data
   aiAccessSocial: boolean;   // grant: Social (contacts) data
   aiAccessCalendar: boolean; // grant: calendar counts/free-busy (default sealed)
@@ -817,13 +743,13 @@ export interface HandlerMessagesResponse { messages: HandlerMessage[]; }
 export interface PersonaOption { key: HandlerPersona; label: string; blurb: string; }
 export interface PersonaResponse { persona: HandlerPersona; enabled: boolean; options: PersonaOption[]; }
 
-export type InsightActionType = 'none' | 'reach_out' | 'review_budget' | 'log_sleep' | 'review_spend';
+export type InsightActionType = 'none' | 'reach_out' | 'log_sleep';
 export type InsightStatus = 'new' | 'accepted' | 'dismissed' | 'spawned';
 /** A cross-domain "possible pattern" surfaced from the user's own data. */
 export interface Insight {
   id: string;
   weekOf: string | null;
-  kind: string;          // "sleep_spend"|"sleep_mood"|"gym_mood"|"budget"|"social"
+  kind: string;          // "sleep_mood"|"gym_mood"|"social"
   title: string;
   body: string;
   evidence: string | null;
@@ -854,8 +780,6 @@ export interface WeeklyStats {
   bossDamageEvents: number;
   bossesDefeated: number;
   achievementsUnlocked: number;
-  spendTotal: number;
-  topCategories: { name: string; amount: number }[];
   vitals: { sleepAvg: number | null; moodAvg: number | null; weightDelta: number | null };
   activeDays: number;
 }
@@ -874,94 +798,6 @@ export interface WeeklyReview {
 }
 export interface DebriefLatestResponse { review: WeeklyReview | null; }
 export interface DebriefListResponse { reviews: WeeklyReview[]; }
-
-// ---- finance depth (phase 7): categories, budgets, bills ------------
-
-/** A spending category (with optional monthly budget cap). */
-export interface FinanceCategory {
-  id: string;
-  name: string;
-  color: string | null;
-  icon: string | null;
-  budget: number | null;
-  parentId: string | null;
-  isSystem: boolean;
-  isActive: boolean;
-  transactionCount?: number;
-}
-export interface CategoriesResponse { categories: FinanceCategory[]; }
-
-export type BudgetStatus = 'ok' | 'warn' | 'over';
-export interface BudgetItem {
-  categoryId: string;
-  name: string;
-  color: string | null;
-  icon: string | null;
-  cap: number;
-  spent: number;
-  remaining: number;
-  pct: number;
-  status: BudgetStatus;
-}
-export interface BudgetOverview {
-  month: string;                 // "YYYY-MM"
-  budgets: BudgetItem[];         // sorted most-under-budget first (the leaderboard)
-  totals: { totalCap: number; totalSpent: number; totalRemaining: number };
-  overCount: number;
-  warnCount: number;
-  unbudgetedCount: number;
-  suggestion: string | null;     // leftover-surplus nudge near month-end
-}
-export interface BudgetHistoryCell { month: string; spent: number; cap: number; under: boolean; pct: number; }
-export interface BudgetHistoryCategory {
-  categoryId: string;
-  name: string;
-  color: string | null;
-  cap: number;
-  cells: BudgetHistoryCell[];
-  underRate: number | null;      // % of complete months under cap
-}
-export interface BudgetHistory { months: string[]; categories: BudgetHistoryCategory[]; }
-
-export type Cadence = 'weekly' | 'monthly' | 'yearly';
-export interface RecurringExpense {
-  id: string;
-  name: string;
-  amount: number;
-  cadence: Cadence;
-  dueDay: number | null;
-  categoryId: string | null;
-  category?: { id: string; name: string; color: string | null } | null;
-  active: boolean;
-  isSubscription: boolean;
-  source: 'manual' | 'detected';
-  lastPaidOn: string | null;
-  notes: string | null;
-  // Server-decorated:
-  monthlyEquivalent: number;
-  nextDueDate: string | null;
-  dueInDays: number | null;
-  createdAt: string;
-}
-export interface RecurringListResponse { recurring: RecurringExpense[]; monthlyTotal: number; }
-export interface RecurringCandidate {
-  name: string;
-  key: string;
-  amount: number;
-  cadence: Cadence;
-  dueDay: number | null;
-  categoryId: string | null;
-  isSubscription: boolean;
-  matchCount: number;
-  lastChargedOn: string;
-}
-export interface DetectResponse { candidates: RecurringCandidate[]; }
-export interface SubscriptionAudit {
-  subscriptions: RecurringExpense[];
-  count: number;
-  monthlySubCost: number;
-  annualSubCost: number;
-}
 
 // ---- user API keys (external REST access) ----------------------------------
 

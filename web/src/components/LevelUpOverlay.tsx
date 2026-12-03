@@ -18,7 +18,6 @@ import { personaMeta } from '../lib/market';
 
 const MODULE_COLORS: Record<string, string> = {
   fitness:  'var(--lime)',
-  finance:  'var(--cyan)',
   habits:   'var(--violet)',
   chores:   'var(--teal)',
   projects: 'var(--blue)',

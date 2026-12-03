@@ -14,7 +14,7 @@
  * cheaper/faster handler-tier model is used.
  *
  * AI Calibration redaction: digest lines that expose a data domain the user
- * has NOT granted the AI (finance / health / social) are dropped from the
+ * has NOT granted the AI (health / social) are dropped from the
  * brief here, right where the lines are built — the model never sees them.
  */
 import { z } from 'zod';
@@ -192,7 +192,6 @@ export function buildWeeklyBrief(
     { text: `Boss hits: ${w.bossDamageEvents}, kills: ${w.bossesDefeated}. New cred badges: ${w.achievementsUnlocked}.` },
     { text: `Workouts logged: ${w.workouts}.`, domain: 'health' },
   ];
-  if (w.spendTotal) tagged.push({ text: `Spend this week: $${w.spendTotal}${w.topCategories.length ? ` (top: ${w.topCategories.map(c => `${c.name} $${c.amount}`).join(', ')})` : ''}.`, domain: 'finance' });
   if (w.vitals.sleepAvg != null) tagged.push({ text: `Avg sleep ${w.vitals.sleepAvg}h${w.vitals.moodAvg != null ? `, avg mood ${w.vitals.moodAvg}` : ''}${w.vitals.weightDelta != null ? `, weight ${w.vitals.weightDelta >= 0 ? '+' : ''}${w.vitals.weightDelta}` : ''}.`, domain: 'health' });
   // Insights are pre-filtered to the user's grants by QuestEngine (by kind),
   // so they pass through untagged here.

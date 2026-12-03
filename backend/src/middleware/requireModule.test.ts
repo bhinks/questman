@@ -16,11 +16,11 @@ import {
 import { MODULE_SEEDS } from '../utils/provision';
 import { AppError } from './errorHandler';
 
-const NINE = ['finance', 'fitness', 'habits', 'chores', 'projects', 'media', 'vitals', 'social', 'steam'];
+const SEEDS = ['fitness', 'habits', 'chores', 'projects', 'media', 'vitals', 'social', 'steam'];
 
 describe('MODULE_KEYS and ROUTE_GATES', () => {
-  it('MODULE_KEYS equals the nine seeds in order', () => {
-    expect([...MODULE_KEYS]).toEqual(NINE);
+  it('MODULE_KEYS equals the seeds in order', () => {
+    expect([...MODULE_KEYS]).toEqual(SEEDS);
     expect(MODULE_KEYS.length).toBe(MODULE_SEEDS.length);
   });
   it('every gated key is a real module key', () => {
@@ -30,12 +30,7 @@ describe('MODULE_KEYS and ROUTE_GATES', () => {
     }
   });
   it('maps the brief routers as designed', () => {
-    expect(ROUTE_GATES['/api/transactions']).toEqual(['finance']);
-    expect(ROUTE_GATES['/api/budgets']).toEqual(['finance']);
-    expect(ROUTE_GATES['/api/categories']).toEqual(['finance']);
-    expect(ROUTE_GATES['/api/recurring']).toEqual(['finance']);
-    expect(ROUTE_GATES['/api/import']).toEqual(['finance']);
-    expect(ROUTE_GATES['/api/insights']).toEqual(['finance']);
+    expect(ROUTE_GATES['/api/insights']).toEqual(['vitals', 'social']);
     expect(ROUTE_GATES['/api/habits']).toEqual(['habits', 'chores']);
     expect(ROUTE_GATES['/api/projects']).toEqual(['projects', 'chores']);
     expect(ROUTE_GATES['/api/workouts']).toEqual(['fitness', 'vitals']);
@@ -121,17 +116,17 @@ describe('isRestricted / isModuleAllowed', () => {
   it('admin is never restricted and always allowed', () => {
     const u = { role: 'admin', allowedModuleKeys: '["chores"]' };
     expect(isRestricted(u)).toBe(false);
-    expect(isModuleAllowed(u, 'finance')).toBe(true);
+    expect(isModuleAllowed(u, 'media')).toBe(true);
   });
   it('null allowlist is unrestricted', () => {
     const u = { role: 'user', allowedModuleKeys: null };
     expect(isRestricted(u)).toBe(false);
-    expect(isModuleAllowed(u, 'finance')).toBe(true);
+    expect(isModuleAllowed(u, 'media')).toBe(true);
   });
   it('array allowlist restricts, any-of semantics', () => {
     const u = { role: 'user', allowedModuleKeys: '["chores"]' };
     expect(isRestricted(u)).toBe(true);
-    expect(isModuleAllowed(u, 'finance')).toBe(false);
+    expect(isModuleAllowed(u, 'media')).toBe(false);
     expect(isModuleAllowed(u, 'projects', 'chores')).toBe(true);
     expect(isModuleAllowed(u, 'habits', 'chores')).toBe(true);
   });
@@ -158,19 +153,19 @@ describe('requireModule middleware', () => {
   beforeEach(() => { findUnique.mockReset(); });
 
   it('admin with a narrow allowlist passes', async () => {
-    const { next, status } = await run(requireModule('finance'), { role: 'admin', allowedModuleKeys: '["chores"]' });
+    const { next, status } = await run(requireModule('media'), { role: 'admin', allowedModuleKeys: '["chores"]' });
     expect(next).toHaveBeenCalledTimes(1);
     expect(next).toHaveBeenCalledWith();
     expect(status).not.toHaveBeenCalled();
   });
   it('user with null allowlist passes', async () => {
-    const { next, status } = await run(requireModule('finance'), { role: 'user', allowedModuleKeys: null });
+    const { next, status } = await run(requireModule('media'), { role: 'user', allowedModuleKeys: null });
     expect(next).toHaveBeenCalledTimes(1);
     expect(next).toHaveBeenCalledWith();
     expect(status).not.toHaveBeenCalled();
   });
   it('restricted user on a foreign module gets 403 with the contract body and next is not called', async () => {
-    const { next, status, json } = await run(requireModule('finance'), { role: 'user', allowedModuleKeys: '["chores"]' });
+    const { next, status, json } = await run(requireModule('media'), { role: 'user', allowedModuleKeys: '["chores"]' });
     expect(next).not.toHaveBeenCalled();
     expect(status).toHaveBeenCalledTimes(1);
     expect(status).toHaveBeenCalledWith(403);
@@ -251,11 +246,11 @@ describe('disallowedSettingsKeys', () => {
   });
   it('names every AI, integration and unknown key in the body', () => {
     expect(disallowedSettingsKeys({
-      displayCut: 1, aiEnabled: true, handlerEnabled: true, aiAccessFinance: true,
+      displayCut: 1, aiEnabled: true, handlerEnabled: true,
       aiDailyTokenCap: 10_000_000, ollamaUrl: 'http://127.0.0.1:1/', healthPullUrl: 'http://127.0.0.1:1/x',
       healthPullToken: 't', calendarIcsUrls: 'http://127.0.0.1:1/c', ingestToken: 'x', bogus: 1,
     })).toEqual([
-      'aiEnabled', 'handlerEnabled', 'aiAccessFinance', 'aiDailyTokenCap', 'ollamaUrl',
+      'aiEnabled', 'handlerEnabled', 'aiDailyTokenCap', 'ollamaUrl',
       'healthPullUrl', 'healthPullToken', 'calendarIcsUrls', 'ingestToken', 'bogus',
     ]);
   });
@@ -264,7 +259,7 @@ describe('disallowedSettingsKeys', () => {
 describe('restrictSettingsWrite middleware', () => {
   beforeEach(() => { findUnique.mockReset(); });
   const KID: Row = { role: 'user', allowedModuleKeys: '["chores"]' };
-  const AI_BODY = { aiEnabled: true, handlerEnabled: true, aiAccessFinance: true, healthPullUrl: 'http://127.0.0.1:1/x' };
+  const AI_BODY = { aiEnabled: true, handlerEnabled: true, healthPullUrl: 'http://127.0.0.1:1/x' };
 
   it('restricted PUT with AI or integration keys gets 403 with the contract body and never reaches the route', async () => {
     const { next, status, json } = await run(restrictSettingsWrite(), KID, true, { method: 'PUT', body: AI_BODY });

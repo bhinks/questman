@@ -2,10 +2,10 @@
 
 A gamified personal **life hub** with a cyberpunk aesthetic. Questman turns the
 scattered inputs of a day — quests, habits, chores, projects, workouts, vitals,
-media, finances, and the people you keep up with — into one ranked daily board,
+media, and the people you keep up with — into one ranked daily board,
 and wraps it in an XP/eddies economy so doing the work actually feels like
-playing. Self-hosted, single-user, dockerized. The name is *day* + *daemon* — the
-background process that runs your days.
+playing. Self-hosted, single-user, dockerized. The name is short for
+*Quest Manager*.
 
 ![The Today board — priority contract, day-planner ledger, weather scan, power cell, and session log](docs/screenshots/today.png)
 *TODAY: the day's quests ranked by the planner, an AI Handler briefing, a
@@ -59,11 +59,10 @@ facts — it can't mint XP or eddies, and it sees nothing you haven't granted.
 | | **Health** | the Biomonitor — daily vitals/metrics with trend charts, plus workout logging |
 | | **Media** | the Braindance backlog — books/movies/shows/games with auto-estimated time-to-finish and a "what fits in N minutes" planner |
 | | **Social** | the Crew — keep-in-touch contacts with cadence tracking and reach-out nudges |
-| **VAULT** | Finance · Budgets · Bills · Savings | CSV/Excel import, categorization, monthly burn, budget envelopes, recurring-bill detection |
 | **PROGRESSION** | Street Cred · Shop | achievements + analytics, and the Night Market |
 | **SYSTEM** | Calibration | CRT/display tuning and the AI Calibration panel |
 
-Everything is closed-loop: do the underlying thing (log a workout, pay a bill,
+Everything is closed-loop: do the underlying thing (log a workout,
 finish a project task) and the matching quest clears itself and pays out.
 
 ## Screenshots
@@ -71,7 +70,7 @@ finish a project task) and the matching quest clears itself and pays out.
 | | |
 |:--|:--|
 | ![Focus Chamber — distraction-free deep-work timer](docs/screenshots/focus.png) **Focus Chamber** — jack in from anywhere for a distraction-free run; sessions roll up into actual-time-spent per project, habit, chore, or workout. | ![Night Market shop](docs/screenshots/shop.png) **Night Market** — sink eddies into burnout-relief tokens, consumables, loot, and cosmetics: neon skins, fonts, ambient FX, and focus-timer faces. |
-| ![Today board reskinned with the Synthwave theme](docs/screenshots/today-synthwave.png) **Live reskins** — every equipped skin remaps the whole HUD's accent palette (Synthwave shown). | ![The Vault — finance dashboard](docs/screenshots/finance.png) **The Vault** — CSV/Excel import with auto-categorization, monthly burn, budgets, bills, and recurring-drain detection. |
+| ![Today board reskinned with the Synthwave theme](docs/screenshots/today-synthwave.png) **Live reskins** — every equipped skin remaps the whole HUD's accent palette (Synthwave shown). | |
 
 ![Street Cred — XP velocity, per-module XP, activity grid, data-shard ledger](docs/screenshots/progress.png)
 *Street Cred: XP velocity, per-module lifetime XP, the activity heat grid, and the
@@ -173,7 +172,6 @@ raw tables, files, or history — and it cannot mint XP or eddies.
 
 | Grant | Default | When OPEN, prompts may include |
 |---|---|---|
-| **Vault** (finance) | sealed | wasteful-pattern + budget/bill summaries, weekly spend total + top categories. Never raw transactions. |
 | **Biometrics** (health) | sealed | vitals/workout quest prompts, energy tier, weekly sleep/mood averages + weight delta. Never full history. |
 | **Contacts** (social) | sealed | the most-neglected contact's name + days since contact. |
 | **Grid Schedule** (calendar) | sealed | commitment count, next start time, free/busy minutes. Event titles: never. |
@@ -191,10 +189,10 @@ login: `modules` (an array of module keys, `["chores"]` for a non-admin unless
 the member's `questman_modules` pref says otherwise; `null` means every module)
 becomes the user's `allowedModuleKeys`, with unknown keys dropped and logged;
 `role: "admin"` promotes the user and no claim ever demotes one. The
-`requireModule` middleware then gates the domain routers server-side (finance,
-fitness/vitals, habits/chores, projects, media, steam, social) with a 403
+`requireModule` middleware then gates the domain routers server-side
+(fitness/vitals, habits/chores, projects, media, steam, social) with a 403
 `{"error":"module not enabled"}`, restricted members cannot mint API keys, and
-the SPA trims its chrome to match (Bosses, Handler, the import button and the
+the SPA trims its chrome to match (Bosses, Handler and the
 AI/API-key panels of Calibration are hidden; chores live on Operations). The
 trim is enforced too: a restricted member's `PUT /api/settings` may carry only
 the display and R&R knobs (any AI, Ollama, calendar or health-pull field is a

@@ -10,14 +10,13 @@
  * domain guarantee from depending on remembering an inline `if` at every call.
  */
 
-/** Domains gated by the four DATA ACCESS GRANTS in SYS // CALIBRATION. */
-export type DataDomain = 'health' | 'social' | 'finance' | 'calendar';
+/** Domains gated by the three DATA ACCESS GRANTS in SYS // CALIBRATION. */
+export type DataDomain = 'health' | 'social' | 'calendar';
 
 /** The grant flags the filter reads (a subset of AiSettings). */
 export interface DomainGrants {
   aiAccessHealth: boolean;
   aiAccessSocial: boolean;
-  aiAccessFinance: boolean;
   aiAccessCalendar: boolean;
 }
 
@@ -29,7 +28,6 @@ export function grantAllowed(domain: DataDomain | undefined, s: DomainGrants): b
     case undefined:  return true;
     case 'health':   return s.aiAccessHealth;
     case 'social':   return s.aiAccessSocial;
-    case 'finance':  return s.aiAccessFinance;
     case 'calendar': return s.aiAccessCalendar;
   }
 }

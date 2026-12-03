@@ -28,9 +28,9 @@ import { AiSettings, completeJson, modelFor } from './llm';
 export interface QuestCandidate {
   /** Stable id Claude must echo back. We synthesize this per-batch. */
   candidateId: string;
-  source: 'habit' | 'goal' | 'workout' | 'finance' | 'project' | 'media' | 'npc' | 'vitals' | 'bill' | 'steam';
+  source: 'habit' | 'goal' | 'workout' | 'project' | 'media' | 'npc' | 'vitals' | 'steam';
   sourceId: string | null;
-  moduleKey: string;        // "habits"|"fitness"|"chores"|"finance"|"projects"|"media"|"social"|"vitals"
+  moduleKey: string;        // "habits"|"fitness"|"chores"|"projects"|"media"|"social"|"vitals"
   baseTitle: string;
   difficulty: 'easy' | 'medium' | 'hard';
   /** Server-assigned. Surfaced to the model only as context; the model
@@ -79,7 +79,7 @@ export type ThemedBatch = z.infer<typeof themedBatchSchema>;
 
 const SYSTEM = `You are the quest curator for a cyberpunk life-tracker called Questman.
 You receive a list of CANDIDATE quests the user could attempt today (real things
-from their habits, chores, workouts, and finances) and select 3–5 of them as
+from their habits, chores, and workouts) and select 3–5 of them as
 their daily missions. For each selected mission, write:
 
   - A short cyberpunk-themed title (e.g. "Ghost Protocol", "Operation Fast Food",

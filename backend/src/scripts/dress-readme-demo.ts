@@ -61,7 +61,7 @@ async function main() {
     ['quest_complete', 'habits', 18], ['quest_complete', 'chores', 22],
     ['quest_complete', 'projects', 30], ['workout_log', 'fitness', 35],
     ['habit_log', 'habits', 12], ['quest_complete', 'media', 20],
-    ['streak_bonus', 'habits', 6], ['quest_complete', 'finance', 15],
+    ['streak_bonus', 'habits', 6], ['quest_complete', 'chores', 15],
   ];
   // ~3 weeks of activity, 4-6 grants/day → a believable level curve.
   for (let day = 21; day >= 1; day--) {

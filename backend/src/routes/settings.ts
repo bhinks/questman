@@ -55,7 +55,6 @@ const updateSchema = z.object({
   aiEnabled: z.boolean().optional(),
   aiQuestsEnabled: z.boolean().optional(),
   handlerEnabled: z.boolean().optional(),
-  aiAccessFinance: z.boolean().optional(),
   aiAccessHealth: z.boolean().optional(),
   aiAccessSocial: z.boolean().optional(),
   aiAccessCalendar: z.boolean().optional(),
@@ -90,7 +89,7 @@ const updateSchema = z.object({
 const SETTINGS_SELECT = {
   displayCut: true, displayChroma: true, displayCrt: true,
   aiEnabled: true, aiQuestsEnabled: true, handlerEnabled: true,
-  aiAccessFinance: true, aiAccessHealth: true, aiAccessSocial: true,
+  aiAccessHealth: true, aiAccessSocial: true,
   aiAccessCalendar: true,
   aiProvider: true, aiModelQuests: true, aiModelHandler: true,
   ollamaUrl: true, ollamaModel: true, aiDailyTokenCap: true,
@@ -105,7 +104,7 @@ const SETTINGS_SELECT = {
 type SettingsRow = {
   displayCut: number; displayChroma: number; displayCrt: number;
   aiEnabled: boolean; aiQuestsEnabled: boolean; handlerEnabled: boolean;
-  aiAccessFinance: boolean; aiAccessHealth: boolean; aiAccessSocial: boolean;
+  aiAccessHealth: boolean; aiAccessSocial: boolean;
   aiAccessCalendar: boolean;
   aiProvider: string; aiModelQuests: string | null; aiModelHandler: string | null;
   ollamaUrl: string; ollamaModel: string; aiDailyTokenCap: number;
@@ -123,7 +122,6 @@ function project(s: SettingsRow | null) {
     aiEnabled: AI_DEFAULTS.aiEnabled,
     aiQuestsEnabled: AI_DEFAULTS.aiQuestsEnabled,
     handlerEnabled: AI_DEFAULTS.handlerEnabled,
-    aiAccessFinance: AI_DEFAULTS.aiAccessFinance,
     aiAccessHealth: AI_DEFAULTS.aiAccessHealth,
     aiAccessSocial: AI_DEFAULTS.aiAccessSocial,
     aiAccessCalendar: AI_DEFAULTS.aiAccessCalendar,

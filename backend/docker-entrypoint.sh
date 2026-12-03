@@ -15,6 +15,11 @@ set -e
 echo "[entrypoint] running prisma migrate deploy…"
 npx prisma migrate deploy
 
+# Deleted rows stay readable in the file until it's compacted.
+printf 'VACUUM;' | npx prisma db execute --stdin --url "$DATABASE_URL" >/dev/null \
+  && printf 'PRAGMA wal_checkpoint(TRUNCATE);' | npx prisma db execute --stdin --url "$DATABASE_URL" >/dev/null \
+  || echo "[entrypoint] compacting failed (continuing)"
+
 echo "[entrypoint] seeding (idempotent)…"
 npx tsx src/scripts/seed.ts || echo "[entrypoint] seed failed (continuing)"
 

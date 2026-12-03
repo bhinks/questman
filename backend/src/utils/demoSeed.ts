@@ -47,43 +47,6 @@ export async function seedDemoUser(prisma: PrismaClient): Promise<{ id: string; 
 
   const modules = await provisionLifeHub(prisma, userId);
 
-  // ---- Finance: the Vault ------------------------------------------------
-  const categorySeeds = [
-    { name: 'Housing', icon: 'lock', color: '#7c5cff', budget: 1800 },
-    { name: 'Food & Dining', icon: 'food', color: '#ff2e88', budget: 650 },
-    { name: 'Transportation', icon: 'car', color: '#00e5ff', budget: 300 },
-    { name: 'Cyberware', icon: 'bolt', color: '#43ffa6', budget: 700 },
-    { name: 'Entertainment', icon: 'tv', color: '#ffb000', budget: 250 },
-    { name: 'Subscriptions', icon: 'repeat', color: '#ff5a5a', budget: 120 },
-    { name: 'Income', icon: 'wallet', color: '#43ffa6', budget: null as number | null },
-  ];
-  const categories: Record<string, string> = {};
-  for (const c of categorySeeds) {
-    const cat = await prisma.category.create({ data: { userId, name: c.name, icon: c.icon, color: c.color, budget: c.budget, isSystem: true } });
-    categories[c.name] = cat.id;
-  }
-
-  const tx: Array<{ date: Date; description: string; amount: number; category: string }> = [
-    { date: d(2), description: 'Gig payout — corpo extraction', amount: 4200, category: 'Income' },
-    { date: d(17), description: 'Gig payout — data courier run', amount: 3600, category: 'Income' },
-    { date: d(1), description: 'Megabuilding H10 rent', amount: -1750, category: 'Housing' },
-    { date: d(3), description: "Tom's Diner — synth-noodles", amount: -28.5, category: 'Food & Dining' },
-    { date: d(5), description: 'Ripperdoc — reflex tune-up', amount: -480, category: 'Cyberware' },
-    { date: d(6), description: 'Delamain cab fare', amount: -34.0, category: 'Transportation' },
-    { date: d(8), description: 'Braindance subscription', amount: -19.99, category: 'Subscriptions' },
-    { date: d(8), description: 'Netwatch news feed', amount: -9.99, category: 'Subscriptions' },
-    { date: d(9), description: 'Afterlife — drinks with Jackie', amount: -76.0, category: 'Entertainment' },
-    { date: d(11), description: 'Misty’s Esoterica', amount: -22.0, category: 'Food & Dining' },
-    { date: d(12), description: 'Ammo + grenades (2nd Amendment)', amount: -140.0, category: 'Cyberware' },
-    { date: d(14), description: 'Street vendor — gurke', amount: -9.5, category: 'Food & Dining' },
-    { date: d(18), description: 'Power grid surcharge', amount: -88.0, category: 'Housing' },
-    { date: d(21), description: 'Wakako’s cut', amount: -150.0, category: 'Entertainment' },
-    { date: d(24), description: 'Fast-travel metro pass', amount: -42.0, category: 'Transportation' },
-  ];
-  await prisma.transaction.createMany({
-    data: tx.map(t => ({ userId, date: t.date, description: t.description, amount: t.amount, categoryId: categories[t.category], isManual: false })),
-  });
-
   // ---- Habits + chores ---------------------------------------------------
   await prisma.habit.createMany({
     data: [

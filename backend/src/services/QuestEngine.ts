@@ -2,8 +2,8 @@
  * QuestEngine — daily quest generation.
  *
  * Flow:
- *   1. buildCandidates(): deterministic scan of habits/chores/goals/
- *      workouts/finance → array of QuestCandidates. Each candidate
+ *   1. buildCandidates(): deterministic scan of habits/chores/projects/
+ *      workouts → array of QuestCandidates. Each candidate
  *      carries a server-assigned xpReward.
  *   2. generateDaily(): if config.anthropic.apiKey is set, ask Claude
  *      to SELECT and THEME candidates. Validate the response; on any
@@ -43,8 +43,6 @@ import { buildProjectCandidates } from '../routes/projects';
 import { buildMediaCandidates } from '../routes/media';
 import { buildVitalsCandidates } from '../routes/metrics';
 import { buildNpcCandidates } from '../routes/npcs';
-import { buildBudgetCandidates } from '../routes/budgets';
-import { buildBillCandidates } from '../routes/recurring';
 import { buildWorkoutCandidates } from '../routes/workouts';
 import { buildSteamCandidates } from '../routes/steam';
 
@@ -62,7 +60,6 @@ const FALLBACK_NAMES: Record<string, string[]> = {
   habits:  ['Daily Ritual', 'Routine Check', 'Habit Loop', 'Signal Boost'],
   chores:  ['Domestic Ops', 'Maintenance Cycle', 'Housekeeping Sweep'],
   fitness: ['Iron Tempo', 'Pulse Protocol', 'Cardio Run', 'Strength Set'],
-  finance: ['Capital Review', 'Spend Audit', 'Budget Patrol', 'Ledger Sweep'],
 };
 
 function pick<T>(arr: T[], seed: number): T {
@@ -393,7 +390,7 @@ export class QuestEngine {
       // Insights still GENERATE for every domain (they're deterministic),
       // but only grant-cleared ones may be re-voiced by the model.
       const aiFindings = findings.filter(f => insightAllowedForAi(f.kind, {
-        finance: ai.aiAccessFinance, health: ai.aiAccessHealth, social: ai.aiAccessSocial,
+        health: ai.aiAccessHealth, social: ai.aiAccessSocial,
       }));
       const text = handlerOn ? await narrateWeeklyDebrief(this.prisma, userId, ai, digest, aiFindings, persona) : null;
 
@@ -790,8 +787,6 @@ export class QuestEngine {
       buildMediaCandidates,
       buildVitalsCandidates,
       buildNpcCandidates,
-      buildBudgetCandidates,  // phase 7: budget-breach reminders
-      buildBillCandidates,    // phase 7: recurring-bill reminders
       buildSteamCandidates,   // phase 10: Steam backlog nudge
     ];
     for (const build of poolBuilders) {
@@ -813,50 +808,6 @@ export class QuestEngine {
       logger.warn(`[QuestEngine] workout candidate builder failed: ${err?.message ?? err}`);
     }
 
-    // --- Finance: top 1-2 active WastefulPattern rows, if any. ---
-    const wasteful = await this.prisma.wastefulPattern.findMany({
-      where: { userId, isActive: true, isAcknowledged: false },
-      orderBy: { amount: 'desc' },
-      take: 2,
-    });
-    for (const w of wasteful) {
-      const diff: 'easy' | 'medium' | 'hard' =
-        w.amount > 100 ? 'hard' : w.amount > 30 ? 'medium' : 'easy';
-      out.push({
-        candidateId: nextId(),
-        source: 'finance',
-        sourceId: w.id,
-        moduleKey: 'finance',
-        baseTitle: w.description,
-        difficulty: diff,
-        xpReward: XP_BY_DIFFICULTY[diff],
-        context: `pattern: ${w.type}, ~$${w.amount.toFixed(2)}`,
-      });
-    }
-    // Generic finance fallback if no wasteful patterns recorded.
-    if (wasteful.length === 0) {
-      const hasFinanceModule = await this.prisma.module.findUnique({
-        where: { userId_key: { userId, key: 'finance' } },
-        select: { id: true, isEnabled: true },
-      });
-      if (hasFinanceModule?.isEnabled) {
-        const hasTransactions = await this.prisma.transaction.count({
-          where: { userId },
-        });
-        if (hasTransactions > 0) {
-          out.push({
-            candidateId: nextId(),
-            source: 'finance',
-            sourceId: null,
-            moduleKey: 'finance',
-            baseTitle: 'Review the day\'s spending',
-            difficulty: 'easy',
-            xpReward: XP_BY_DIFFICULTY.easy,
-          });
-        }
-      }
-    }
-
     return out;
   }
 
@@ -866,12 +817,11 @@ export class QuestEngine {
 
   /**
    * AI Calibration data-access grants: may this candidate be SENT to the
-   * model? (Vault → finance/bills; Biometrics → vitals/workouts; Contacts
+   * model? (Biometrics → vitals/workouts; Contacts
    * → social/NPCs.) Denied candidates still become quests via the
    * deterministic path — the model just never sees the underlying data.
    */
   candidateAllowedForAi(c: QuestCandidate, ai: AiSettings): boolean {
-    if (!ai.aiAccessFinance && (c.moduleKey === 'finance' || c.source === 'finance' || c.source === 'bill')) return false;
     if (!ai.aiAccessHealth && (c.moduleKey === 'vitals' || c.moduleKey === 'fitness' || c.source === 'vitals' || c.source === 'workout')) return false;
     if (!ai.aiAccessSocial && (c.moduleKey === 'social' || c.source === 'npc')) return false;
     return true;

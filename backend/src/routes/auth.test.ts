@@ -11,7 +11,6 @@ const JWT_SECRET = 'jwt-secret-for-tests-0123456789';
 
 const db = vi.hoisted(() => ({
   user: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), count: vi.fn() },
-  category: { createMany: vi.fn() },
 }));
 const log = vi.hoisted(() => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }));
 
@@ -78,7 +77,7 @@ const KID: Row = { id: 'kid-a', email: 'u7@example.test', name: 'KidA', tokenVer
 const ADMIN: Row = { id: 'adm', email: 'brent@example.test', name: 'Brent', tokenVersion: 0, password: BCRYPT_LIKE, role: 'admin', allowedModuleKeys: null };
 
 beforeEach(() => {
-  db.user.findUnique.mockReset(); db.user.create.mockReset(); db.user.update.mockReset(); db.category.createMany.mockReset();
+  db.user.findUnique.mockReset(); db.user.create.mockReset(); db.user.update.mockReset();
   log.warn.mockReset(); log.info.mockReset();
   db.user.update.mockImplementation(async (args: { data: Record<string, unknown> }) => ({ id: 'x', email: 'x', name: null, createdAt: new Date(), settings: null, ...args.data }));
 });
@@ -143,7 +142,6 @@ describe('POST /sso', () => {
     expect(db.user.create).toHaveBeenCalledTimes(1);
     const data = db.user.create.mock.calls[0][0].data as Record<string, unknown>;
     expect(data).toMatchObject({ email: 'u9@example.test', password: SSO_UNUSABLE_PASSWORD, name: 'KidC', role: 'user', allowedModuleKeys: '["chores"]' });
-    expect(db.category.createMany).toHaveBeenCalledTimes(1);
     expect(db.user.update).not.toHaveBeenCalled();
   });
   it('a brand-new admin account with modules null gets no chores default and is promoted', async () => {
@@ -197,8 +195,8 @@ describe('POST /sso', () => {
   });
   it('modules claim is validated against the module keys and unknown keys are logged', async () => {
     seed([KID]);
-    await call('POST', '/sso', { body: { token: ssoToken({ sub: '7', email: KID.email, modules: ['chores', 'rootkit', 'finance', 42] }) } });
-    expect(db.user.update).toHaveBeenCalledWith({ where: { id: 'kid-a' }, data: { allowedModuleKeys: '["chores","finance"]' } });
+    await call('POST', '/sso', { body: { token: ssoToken({ sub: '7', email: KID.email, modules: ['chores', 'rootkit', 'media', 42] }) } });
+    expect(db.user.update).toHaveBeenCalledWith({ where: { id: 'kid-a' }, data: { allowedModuleKeys: '["chores","media"]' } });
     expect(log.warn).toHaveBeenCalledWith(expect.objectContaining({ dropped: ['rootkit', 42] }));
   });
   it('an existing account with no modules and no role claim is left untouched', async () => {

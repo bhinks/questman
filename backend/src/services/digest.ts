@@ -159,8 +159,6 @@ export interface WeeklyDigest {
   bossDamageEvents: number;
   bossesDefeated: number;
   achievementsUnlocked: number;
-  spendTotal: number;
-  topCategories: { name: string; amount: number }[];
   vitals: { sleepAvg: number | null; moodAvg: number | null; weightDelta: number | null };
   activeDays: number;
 }
@@ -169,7 +167,7 @@ export interface WeeklyDigest {
 export async function buildWeeklyDigest(db: Db, userId: string, weekStart: Date, weekEnd: Date): Promise<WeeklyDigest> {
   const range = { gte: weekStart, lt: weekEnd };
 
-  const [xpRows, walletRows, quests, workouts, bossLogs, bossKills, achievements, txns, metrics, profile] = await Promise.all([
+  const [xpRows, walletRows, quests, workouts, bossLogs, bossKills, achievements, metrics, profile] = await Promise.all([
     db.xpLedger.findMany({ where: { userId, createdAt: range }, select: { amount: true, createdAt: true } }),
     db.walletLedger.findMany({ where: { userId, createdAt: range }, select: { amount: true } }),
     db.quest.findMany({ where: { userId, questDate: range }, select: { status: true } }),
@@ -177,7 +175,6 @@ export async function buildWeeklyDigest(db: Db, userId: string, weekStart: Date,
     db.bossLog.count({ where: { userId, createdAt: range } }),
     db.boss.count({ where: { userId, status: 'defeated', defeatedAt: range } }),
     db.userAchievement.count({ where: { userId, unlockedAt: range } }),
-    db.transaction.findMany({ where: { userId, date: range, amount: { lt: 0 }, excluded: false }, select: { amount: true, category: { select: { name: true } } } }),
     db.dailyMetric.findMany({ where: { userId, date: range, key: { in: ['sleepHours', 'mood', 'weight'] } }, select: { key: true, value: true, date: true } }),
     db.playerProfile.findUnique({ where: { userId }, select: { currentStreak: true, overclockStreak: true } }),
   ]);
@@ -188,19 +185,6 @@ export async function buildWeeklyDigest(db: Db, userId: string, weekStart: Date,
   const completed = quests.filter(q => q.status === 'completed').length;
   const skipped = quests.filter(q => q.status === 'skipped').length;
   const expired = quests.filter(q => q.status === 'expired').length;
-
-  // Spend rollup by category.
-  let spendTotal = 0;
-  const byCat = new Map<string, number>();
-  for (const t of txns) {
-    const amt = Math.abs(t.amount);
-    spendTotal += amt;
-    const name = t.category?.name ?? 'Uncategorized';
-    byCat.set(name, (byCat.get(name) ?? 0) + amt);
-  }
-  const topCategories = [...byCat.entries()]
-    .sort((a, b) => b[1] - a[1]).slice(0, 4)
-    .map(([name, amount]) => ({ name, amount: Math.round(amount) }));
 
   // Vitals.
   const sleeps = metrics.filter(m => m.key === 'sleepHours').map(m => m.value);
@@ -226,8 +210,6 @@ export async function buildWeeklyDigest(db: Db, userId: string, weekStart: Date,
     bossDamageEvents: bossLogs,
     bossesDefeated: bossKills,
     achievementsUnlocked: achievements,
-    spendTotal: Math.round(spendTotal),
-    topCategories,
     vitals: {
       sleepAvg: sleeps.length ? round1(avg(sleeps)) : null,
       moodAvg: moods.length ? round1(avg(moods)) : null,
@@ -241,7 +223,7 @@ export async function buildWeeklyDigest(db: Db, userId: string, weekStart: Date,
 // Correlations — honest "possible pattern" findings
 // ---------------------------------------------------------------------------
 
-export type InsightActionType = 'none' | 'reach_out' | 'review_budget' | 'log_sleep' | 'review_spend';
+export type InsightActionType = 'none' | 'reach_out' | 'log_sleep';
 
 export interface CorrelationFinding {
   kind: string;
@@ -266,13 +248,10 @@ const MIN_REL_EFFECT = 0.15; // 15% relative difference
  */
 export async function computeCorrelations(db: Db, userId: string, windowDays = 28): Promise<CorrelationFinding[]> {
   const since = startOfLocalDay(new Date(Date.now() - windowDays * 86_400_000));
-  const monthStart = startOfLocalDay(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
 
-  const [metrics, txns, workouts, categories, npcs] = await Promise.all([
+  const [metrics, workouts, npcs] = await Promise.all([
     db.dailyMetric.findMany({ where: { userId, date: { gte: since }, key: { in: ['sleepHours', 'mood'] } }, select: { key: true, value: true, date: true } }),
-    db.transaction.findMany({ where: { userId, date: { gte: since }, amount: { lt: 0 }, excluded: false }, select: { amount: true, date: true } }),
     db.workoutSession.findMany({ where: { userId, performedAt: { gte: since } }, select: { performedAt: true } }),
-    db.category.findMany({ where: { userId, budget: { not: null } }, select: { name: true, budget: true } }),
     db.npc.findMany({ where: { userId }, select: { name: true, lastContactOn: true, cadenceDays: true } }),
   ]);
 
@@ -283,38 +262,11 @@ export async function computeCorrelations(db: Db, userId: string, windowDays = 2
     if (m.key === 'sleepHours') sleepByDay.set(dayKey(m.date), m.value);
     else if (m.key === 'mood') moodByDay.set(dayKey(m.date), m.value);
   }
-  const spendByDay = new Map<string, number>();
-  for (const t of txns) spendByDay.set(dayKey(t.date), (spendByDay.get(dayKey(t.date)) ?? 0) + Math.abs(t.amount));
   const workoutDays = new Set(workouts.map(w => dayKey(w.performedAt)));
 
   const out: CorrelationFinding[] = [];
 
-  // 1) sleep ↔ spend: avg daily spend on low-sleep (<6h) vs other days.
-  {
-    const low: number[] = [], high: number[] = [];
-    for (const [day, hrs] of sleepByDay) {
-      const spend = spendByDay.get(day) ?? 0;
-      (hrs < 6 ? low : high).push(spend);
-    }
-    if (low.length >= MIN_GROUP && high.length >= MIN_GROUP) {
-      const lo = avg(low), hi = avg(high);
-      if (hi > 0 && (lo - hi) / hi >= MIN_REL_EFFECT) {
-        const pct = Math.round(((lo - hi) / hi) * 100);
-        out.push({
-          kind: 'sleep_spend',
-          title: 'Short sleep, looser wallet?',
-          body: `On days you logged under 6 hours of sleep, your spending that day ran about ${pct}% higher on average. Possible pattern — worth watching, not a verdict.`,
-          evidence: `avg spend $${Math.round(lo)} on <6h-sleep days vs $${Math.round(hi)} otherwise (${low.length}+${high.length} days)`,
-          confidence: low.length + high.length >= 14 ? 'medium' : 'low',
-          windowDays,
-          suggestion: 'On low-sleep days, give big purchases a 24-hour cooldown.',
-          actionType: 'review_spend',
-        });
-      }
-    }
-  }
-
-  // 2) sleep ↔ mood: avg mood on low-sleep vs other days.
+  // 1) sleep ↔ mood: avg mood on low-sleep vs other days.
   {
     const low: number[] = [], high: number[] = [];
     for (const [day, hrs] of sleepByDay) {
@@ -339,7 +291,7 @@ export async function computeCorrelations(db: Db, userId: string, windowDays = 2
     }
   }
 
-  // 3) gym ↔ mood: avg mood on workout vs non-workout days.
+  // 2) gym ↔ mood: avg mood on workout vs non-workout days.
   {
     const gym: number[] = [], rest: number[] = [];
     for (const [day, mood] of moodByDay) (workoutDays.has(day) ? gym : rest).push(mood);
@@ -360,44 +312,7 @@ export async function computeCorrelations(db: Db, userId: string, windowDays = 2
     }
   }
 
-  // 4) budget drift: any category with a budget that's ≥80% spent this month.
-  {
-    const spentThisMonth = await db.transaction.groupBy({
-      by: ['categoryId'],
-      where: { userId, date: { gte: monthStart }, amount: { lt: 0 }, excluded: false },
-      _sum: { amount: true },
-    }).catch(() => [] as any[]);
-    const byCatId = new Map<string, number>();
-    // groupBy returns categoryId; we need names — refetch ids.
-    const catIdName = await db.category.findMany({ where: { userId, budget: { not: null } }, select: { id: true, name: true, budget: true } });
-    const idToCat = new Map(catIdName.map(c => [c.id, c]));
-    for (const row of spentThisMonth as any[]) {
-      if (row.categoryId) byCatId.set(row.categoryId, Math.abs(row._sum.amount ?? 0));
-    }
-    let worst: { name: string; pct: number; spent: number; budget: number } | null = null;
-    for (const [id, c] of idToCat) {
-      if (!c.budget || c.budget <= 0) continue;
-      const spent = byCatId.get(id) ?? 0;
-      const pct = Math.round((spent / c.budget) * 100);
-      if (pct >= 80 && (!worst || pct > worst.pct)) worst = { name: c.name, pct, spent: Math.round(spent), budget: Math.round(c.budget) };
-    }
-    if (worst) {
-      out.push({
-        kind: 'budget',
-        title: `${worst.name} budget is running hot`,
-        body: `You're at ${worst.pct}% of your ${worst.name} budget this month ($${worst.spent} of $${worst.budget}). ${worst.pct >= 100 ? 'Already over.' : 'Close to the cap.'}`,
-        evidence: `${worst.name}: $${worst.spent} / $${worst.budget} month-to-date (${worst.pct}%)`,
-        confidence: 'medium',
-        windowDays,
-        suggestion: worst.pct >= 100 ? 'Cap further spend here until next month resets.' : 'Ease off this category for the rest of the month.',
-        actionType: 'review_budget',
-      });
-    }
-    // categories param fetched above is unused on this branch but kept for clarity
-    void categories;
-  }
-
-  // 5) social: the most-overdue contact past cadence (or 21d default).
+  // 3) social: the most-overdue contact past cadence (or 21d default).
   {
     let worst: { name: string; days: number } | null = null;
     for (const n of npcs) {

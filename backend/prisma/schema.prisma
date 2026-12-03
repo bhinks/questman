@@ -29,13 +29,6 @@ model User {
   updatedAt DateTime @updatedAt
 
   // Relations
-  transactions         Transaction[]
-  categories           Category[]
-  vendors              Vendor[]
-  categoryRules        CategoryRule[]
-  categorizationRules  CategorizationRule[]
-  imports              Import[]
-  analytics            Analytics[]
   settings             UserSettings?
 
   // Life-hub relations (additive)
@@ -70,9 +63,6 @@ model User {
   handlerMessages      HandlerMessage[]
   insights             Insight[]
   weeklyReviews        WeeklyReview[]
-
-  // Finance depth (phase 7): recurring bills / subscription audit
-  recurringExpenses    RecurringExpense[]
 
   // Weekly workout plan (phase 8)
   workoutPlans         WorkoutPlan[]
@@ -155,7 +145,6 @@ model UserSettings {
   // subsystems they want, and opens grants domain by domain.
   aiEnabled          Boolean @default(false)
   aiQuestsEnabled    Boolean @default(false) // AI-selected + themed daily quests
-  aiAccessFinance    Boolean @default(false) // Vault: transactions, budgets, bills
   aiAccessHealth     Boolean @default(false) // Vitals + Workouts
   aiAccessSocial     Boolean @default(false) // Social: contacts/NPCs
   aiAccessCalendar   Boolean @default(false) // ICS agenda: counts, times, free/busy
@@ -211,247 +200,6 @@ model UserSettings {
   @@map("user_settings")
 }
 
-model Transaction {
-  id          String    @id @default(cuid())
-  userId      String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  // Core transaction data
-  date        DateTime
-  description String
-  amount      Float     // Negative for expenses, positive for income
-  
-  // Categorization
-  categoryId  String?
-  category    Category? @relation(fields: [categoryId], references: [id])
-  vendorId    String?
-  vendor      Vendor?   @relation(fields: [vendorId], references: [id])
-  
-  // Metadata
-  originalDescription String? // Original before any processing
-  confidence  Float?    // AI categorization confidence (0-1)
-  isManual    Boolean   @default(false) // User manually edited
-  isRecurring Boolean   @default(false)
-  
-  // Analysis flags
-  isWasteful  Boolean   @default(false)
-  isSuspicious Boolean  @default(false)
-
-  // Finance depth: exclude this row from ALL totals/charts/insights — for
-  // inter-account transfers and other noise. Reversible + non-destructive
-  // (the row stays visible, greyed); the analyzer/analytics/digest skip it.
-  excluded    Boolean   @default(false)
-
-  // Optional links: the project and/or chore this spend belongs to (one each,
-  // per Brent). Enables per-project / per-chore spend rollups. SetNull so
-  // deleting the project/chore doesn't delete the transaction history.
-  projectId   String?
-  project     Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  choreId     String?
-  chore       Habit?    @relation("ChoreTransactions", fields: [choreId], references: [id], onDelete: SetNull)
-
-  // Import tracking
-  importId    String?
-  import      Import?   @relation(fields: [importId], references: [id])
-  
-  // Source account ("checking", "amex", …) — captured from the optional
-  // Account column on import. A filter dimension only; NO account
-  // integration, balances, or sync (per Brent).
-  account     String?
-
-  // Notes and tags
-  notes       String?
-  tags        String?   // JSON array of tags
-
-  // Normalized vendor name — cleaned and clustered across similar descriptions
-  // for consistent grouping (e.g. "STARBUCKS #12345 SEA WA" → "Starbucks").
-  descriptionNormalized String?
-
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-
-  @@map("transactions")
-  @@index([userId, date])
-  @@index([userId, categoryId])
-  @@index([userId, amount])
-  @@index([userId, excluded])
-  @@index([userId, descriptionNormalized])
-  @@index([projectId])
-  @@index([choreId])
-}
-
-model Category {
-  id          String @id @default(cuid())
-  userId      String
-  user        User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  name        String
-  icon        String?
-  color       String?
-  parentId    String?
-  parent      Category? @relation("CategoryHierarchy", fields: [parentId], references: [id])
-  children    Category[] @relation("CategoryHierarchy")
-  
-  // Metadata
-  isSystem    Boolean   @default(false) // Built-in categories
-  isActive    Boolean   @default(true)
-  
-  // Budgeting
-  budget Float?
-  
-  // Relations
-  transactions Transaction[]
-  rules        CategoryRule[]
-  recurringExpenses RecurringExpense[]
-
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-
-  @@unique([userId, name])
-  @@map("categories")
-}
-
-model Vendor {
-  id          String @id @default(cuid())
-  userId      String
-  user        User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  name        String
-  aliases     String? // JSON array of alternative names
-  website     String?
-  categoryId  String? // Default category for this vendor
-  
-  // Metadata
-  isActive    Boolean @default(true)
-  frequency   Float?  // Average transactions per month
-  
-  // Relations
-  transactions Transaction[]
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  @@unique([userId, name])
-  @@map("vendors")
-}
-
-model CategoryRule {
-  id         String @id @default(cuid())
-  userId     String
-  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  name       String
-  categoryId String
-  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  
-  // Rule definition
-  keywords   String  // JSON array of keywords
-  conditions String? // JSON object for advanced conditions
-  priority   Int     @default(0)
-  
-  // Metadata
-  isActive   Boolean @default(true)
-  confidence Float   @default(0.8)
-  
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-
-  @@map("category_rules")
-  @@index([userId, priority])
-}
-
-model Import {
-  id              String @id @default(cuid())
-  userId          String
-  user            User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  filename        String
-  originalName    String
-  fileSize        Int
-  format          String  // csv, xlsx, etc.
-  
-  // Processing results
-  totalRows       Int
-  processedRows   Int
-  errorRows       Int
-  duplicateRows   Int
-  
-  // Status
-  status          String  // pending, processing, completed, failed
-  errorMessage    String?
-  
-  // Relations
-  transactions    Transaction[]
-  
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-
-  @@map("imports")
-  @@index([userId, createdAt])
-}
-
-model WastefulPattern {
-  id            String   @id @default(cuid())
-  userId        String
-  
-  type          String   // frequent_small, large_discretionary, etc.
-  description   String
-  amount        Float
-  frequency     Float?
-  confidence    Float    @default(0.5)
-  
-  // Pattern data
-  transactionIds String  // JSON array of transaction IDs
-  metadata       String? // JSON object for pattern-specific data
-  
-  // Status
-  isActive       Boolean  @default(true)
-  isAcknowledged Boolean  @default(false)
-  
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-
-  @@map("wasteful_patterns")
-  @@index([userId, type])
-}
-
-model CategorizationRule {
-  id         String @id @default(cuid())
-  userId     String
-  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  name       String
-  conditions String // JSON object for rule conditions
-  actions    String // JSON object for rule actions
-  priority   Int    @default(100)
-  isActive   Boolean @default(true)
-  
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-
-  @@map("categorization_rules")
-  @@index([userId, priority])
-}
-
-model Analytics {
-  id       String   @id @default(cuid())
-  userId   String
-  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  // Time period
-  period   String   // daily, weekly, monthly, yearly
-  date     DateTime
-  
-  // Metrics
-  metrics  String   // JSON object with all calculated metrics
-  
-  createdAt DateTime @default(now())
-  
-  @@unique([userId, period, date])
-  @@map("analytics")
-  @@index([userId, date])
-}
-
 // =====================================================================
 // Life-hub additions: modules, goals, habits/chores, workouts,
 // gamification (player profile, quests, XP ledger, daily-run lock).
@@ -463,7 +211,7 @@ model Module {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  key       String   // "finance" | "fitness" | "habits" | "chores"
+  key       String   // "fitness" | "habits" | "chores"
   name      String
   icon      String?
   color     String?  // CSS var name or hex (drives the nav accent)
@@ -576,7 +324,6 @@ model Habit {
 
   completions     HabitCompletion[]
   quests          Quest[]
-  choreTransactions Transaction[] @relation("ChoreTransactions") // finance depth: spend linked to this chore
 
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -771,7 +518,7 @@ model PlayerProfile {
   longestStreak Int      @default(0)
   lastActiveOn  DateTime?
 
-  // Per-domain XP as JSON: {"fitness":120,"finance":80}
+  // Per-domain XP as JSON: {"fitness":120,"chores":80}
   domainXp      String?
   title         String?  // cosmetic rank, e.g. "Runner — Tier 2"
 
@@ -796,7 +543,7 @@ model Quest {
   xpReward    Int
 
   // Provenance: what generated this quest.
-  source      String     // "habit"|"goal"|"workout"|"finance"|"ai"|"rule"
+  source      String     // "habit"|"goal"|"workout"|"ai"|"rule"
   sourceId    String?    // habitId / goalId / wastefulPatternId / null
 
   habitId     String?
@@ -947,7 +694,6 @@ model Project {
   tasks       ProjectTask[]
   milestones  Milestone[]
   bosses      Boss[]   // bosses whose HP is linked to this project's progress
-  transactions Transaction[] // finance depth: spend linked to this project
   chores      Habit[]  // attached recurring chores ("rotation") — Operations consolidation
 
   createdAt   DateTime @default(now())
@@ -1294,8 +1040,8 @@ model HandlerMessage {
 }
 
 // A cross-domain "possible pattern" surfaced from a SERVER-computed
-// correlation over the user's own data (sleep↔spend, sleep↔mood, gym↔mood,
-// budget drift, neglected contacts). Kept deliberately honest: a minimum
+// correlation over the user's own data (sleep↔mood, gym↔mood,
+// neglected contacts). Kept deliberately honest: a minimum
 // sample window gates creation, confidence is never stated as causation, and
 // the wording is "possible pattern". An insight may carry an allowlisted
 // suggested action the user can ACCEPT to spawn a small server-owned quest.
@@ -1305,17 +1051,17 @@ model Insight {
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   weekOf        DateTime?  // the review week it was computed for (null = ad hoc)
-  kind          String     // "sleep_spend"|"sleep_mood"|"gym_mood"|"budget"|"social"|"streak"
+  kind          String     // "sleep_mood"|"gym_mood"|"social"|"streak"
   title         String
   body          String     // the "possible pattern" narrative
-  evidence      String?    // short factual label, e.g. "avg spend 38% higher on <6h-sleep days"
+  evidence      String?    // short factual label, e.g. "avg mood 2.8 on <6h-sleep days"
   confidence    String   @default("low")  // "low" | "medium" (small samples never exceed medium)
   windowDays    Int?       // sample window backing it
   suggestion    String?    // the actionable nudge
   // Allowlisted action the user can accept → server spawns a constrained,
   // low-XP quest. "none" = informational only. The XP is server-assigned;
   // the AI never sets it (economy stays server-owned).
-  actionType    String   @default("none") // "none"|"reach_out"|"review_budget"|"log_sleep"|"review_spend"
+  actionType    String   @default("none") // "none"|"reach_out"|"log_sleep"
   status        String   @default("new")  // "new"|"accepted"|"dismissed"|"spawned"
   spawnedQuestId String?
 
@@ -1385,39 +1131,4 @@ model SteamGame {
   @@index([userId, playtimeTotal])
   @@index([userId, lastPlayedAt])
   @@map("steam_games")
-}
-
-// ============================================================
-// Finance depth (phase 7) — recurring bills & subscription audit.
-//
-// A tracked recurring money drain ("leech process") distinct from the
-// behavioral RecurringList/Habit. Seeded by auto-detection over transaction
-// history (source:"detected") and confirmed by the user, or added manually.
-// dueDay drives "pay <bill>" reminder quests; the subscription audit lists
-// active ones for a keep/cancel pass. No account access — amounts come from
-// imported history or are typed.
-// ============================================================
-model RecurringExpense {
-  id          String   @id @default(cuid())
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  name        String
-  amount      Float                 // typical charge magnitude (positive)
-  cadence     String   @default("monthly") // "monthly"|"weekly"|"yearly"
-  dueDay      Int?                  // day-of-month the charge lands (monthly)
-  categoryId  String?
-  category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-
-  active      Boolean  @default(true)
-  isSubscription Boolean @default(false) // surfaced in the subscription audit
-  source      String   @default("manual") // "manual"|"detected"
-  lastPaidOn  DateTime?
-  notes       String?
-
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  @@index([userId, active])
-  @@map("recurring_expenses")
 }

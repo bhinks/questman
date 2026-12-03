@@ -34,12 +34,7 @@ export const MODULE_DENIED = 'module not enabled';
  * open to every signed-in user.
  */
 export const ROUTE_GATES: Readonly<Record<string, readonly string[]>> = {
-  '/api/transactions': ['finance'],
-  '/api/categories':   ['finance'],
-  '/api/import':       ['finance'],
-  '/api/budgets':      ['finance'],
-  '/api/recurring':    ['finance'],
-  '/api/insights':     ['finance'],
+  '/api/insights':     ['vitals', 'social'],
   '/api/workouts':     ['fitness', 'vitals'],
   '/api/metrics':      ['fitness', 'vitals'],
   '/api/habits':       ['habits', 'chores'],
