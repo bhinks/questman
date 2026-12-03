@@ -24,6 +24,7 @@ const OPEN_ROUTES = [
   '/api/weather', '/api/calendar', '/api/projects', '/api/metrics', '/api/npcs', '/api/shop',
   '/api/achievements', '/api/bosses', '/api/antigoals', '/api/handler', '/api/insights',
   '/api/debrief', '/api/settings', '/api/focus', '/api/steam', '/api/sync',
+  '/api/apikeys', '/api/v1/tasks', // keys are for site admins only: see siteAdminOnly
 ];
 const CLOSED_ROUTES = [/^\/api\/settings\/./, /^\/api\/steam\/games\/[^/]+\/add-to-media/];
 
@@ -54,6 +55,13 @@ export function secretMatches(given: unknown, secret: string | undefined): boole
   if (typeof given !== 'string' || !secret || secret.length < 16) return false;
   const h = (s: string) => crypto.createHash('sha256').update(s).digest();
   return crypto.timingSafeEqual(h(given), h(secret));
+}
+
+/** Site admins only (Novaverse's own admin role, as vouched for by Caddy). */
+export function siteAdminOnly(req: Request, res: Response, next: NextFunction): void {
+  const roles = String(req.headers['x-nova-user-roles'] ?? '').split(',').map(r => r.trim());
+  if (edgeMember(req.headers) && roles.includes('admin')) next();
+  else res.status(403).json({ error: 'Admins only' });
 }
 
 /** The member Caddy vouches for, or null. Header values are percent-encoded by Novaverse. */

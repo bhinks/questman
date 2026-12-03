@@ -9,6 +9,7 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { NOVAVERSE } from '../lib/edition';
 import { api } from '../lib/api';
 import type { ApiKeyInfo, ApiKeyResponse, NewApiKeyResponse } from '../lib/api';
 import { Icon } from './Icon';
@@ -59,6 +60,7 @@ export function ApiKeyPanel() {
 
   const activeKey: ApiKeyInfo | undefined = (keysQ.data ?? [])[0];
   const isPending = generate.isPending || revoke.isPending;
+  if (NOVAVERSE && !keysQ.data) return null; // site admins only there
 
   return (
     <div className="ncx-panel">
@@ -133,7 +135,7 @@ export function ApiKeyPanel() {
             </button>
           </div>
           <div style={{ ...SECTION_HEADER, color: 'var(--text-dim)' }}>
-            USE AS: Authorization: Bearer {'<key>'}  ·  ENDPOINT: GET /api/v1/today
+            USE AS: Authorization: Bearer {'<key>'}  ·  ENDPOINT: /api/v1/tasks
           </div>
         </div>
       )}

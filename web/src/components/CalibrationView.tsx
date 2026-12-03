@@ -151,7 +151,7 @@ export function CalibrationView({ restricted = false }: { restricted?: boolean }
           <IntegrationsPanel />
 
           {/* API Access (external bearer-token API) */}
-          {!NOVAVERSE && <ApiKeyPanel />}
+          <ApiKeyPanel />
         </>
       )}
 

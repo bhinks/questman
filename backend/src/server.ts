@@ -47,7 +47,7 @@ import giftRoutes from './routes/gifts';
 import hubRoutes from './routes/hub';
 import { adminAuth } from './middleware/admin';
 import { apiKeyAuth } from './middleware/apiKeyAuth';
-import { NOVAVERSE, SETTINGS_KEYS, editionGate } from './edition';
+import { NOVAVERSE, SETTINGS_KEYS, editionGate, siteAdminOnly } from './edition';
 import syncRoutes from './routes/sync';
 
 const app = express();
@@ -166,6 +166,7 @@ if (NOVAVERSE) app.use('/api/sync', syncRoutes);
 app.use('/api/admin', adminAuth, adminRoutes);
 // API key management (requires a logged-in session). Restricted members may
 // not mint a v1 bearer key: /api/v1 authenticates by key and skips the gates.
+if (NOVAVERSE) app.use('/api/apikeys', siteAdminOnly);
 app.use('/api/apikeys', authMiddleware, requireUnrestricted(), apikeyRoutes);
 // External REST API v1: authenticated via user-generated API keys (bearer tokens).
 app.use('/api/v1', apiKeyAuth, v1Routes);
