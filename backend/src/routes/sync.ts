@@ -16,7 +16,7 @@ import { AppError, asyncHandler } from '../middleware/errorHandler';
 import { secretMatches } from '../edition';
 import { QuestEngine, planKey } from '../services/QuestEngine';
 import { AiSettings, getAiSettings } from '../services/llm';
-import { asPersona } from '../services/handler';
+import { asPersona, personaSystem } from '../services/handler';
 import { daysAgoLocal, startOfLocalDay } from '../utils/dates';
 import { logger } from '../utils/logger';
 
@@ -51,6 +51,10 @@ router.get('/plan', asyncHandler(async (_req, res) => {
     const rolled = await prisma.dailyQuestRun.findUnique({
       where: { userId_runDate: { userId: id, runDate: today } }, select: { id: true },
     });
+    const noted = await prisma.handlerMessage.findFirst({
+      where: { userId: id, kind: 'daily_rundown', createdAt: { gte: today } }, select: { id: true },
+    });
+    if (noted) continue; // already done today: a second run must not cost another AI call
     const ai = await getAiSettings(prisma, id);
     const candidates = rolled ? [] : (await engine().buildCandidates(id, today))
       .filter(c => engine().candidateAllowedForAi(c, ai));
@@ -64,6 +68,7 @@ router.get('/plan', asyncHandler(async (_req, res) => {
     ]);
     members.push({
       id,
+      voice: personaSystem(asPersona(ai.handlerPersona)),
       level: profile?.level ?? 1,
       streak: profile?.currentStreak ?? 0,
       candidates: candidates.map(c => ({
