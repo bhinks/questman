@@ -17,6 +17,7 @@
  * not-already-unlocked filter plus the constraint guarantee repeated calls
  * never double-award.
  */
+import { OFF_MODULES } from '../edition';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { GamificationService } from './GamificationService';
 import { emitHandlerEvent } from './handlerEvents';
@@ -116,7 +117,7 @@ function threshold(
 // CATALOG — the fixed "Street Cred" set. ~30 achievements across the spine.
 // ---------------------------------------------------------------------------
 
-export const ACHIEVEMENTS: AchievementDef[] = [
+const ALL_ACHIEVEMENTS: AchievementDef[] = [
   // --- Leveling ----------------------------------------------------------
   threshold('level_2',  'Booting Up',     'Reach level 2.',  'arrowUp', 'bronze',   s => s.level, 2,  'lvl'),
   threshold('level_5',  'Street Rookie',  'Reach level 5.',  'arrowUp', 'bronze',   s => s.level, 5,  'lvl'),
@@ -215,6 +216,11 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     progressLabel: (s) => `${s.purchaseCategories.has('loot_crate') ? 1 : 0} / 1 cracked`,
   },
 ];
+
+/** The catalog, minus achievements for modules this edition doesn't have. */
+export const ACHIEVEMENTS: AchievementDef[] = ALL_ACHIEVEMENTS.filter(a =>
+  !(OFF_MODULES.includes('media') && a.key.startsWith('media_')) &&
+  !(OFF_MODULES.includes('finance') && a.key.startsWith('transaction_')));
 
 export const ACHIEVEMENTS_BY_KEY: Record<string, AchievementDef> =
   Object.fromEntries(ACHIEVEMENTS.map(a => [a.key, a]));

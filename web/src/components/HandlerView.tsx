@@ -28,6 +28,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { NOVAVERSE } from '../lib/edition';
 import { api } from '../lib/api';
 import type {
   Insight,
@@ -210,7 +211,7 @@ export function HandlerView() {
         ) : insights.length === 0 ? (
           <Splash>
             NO PATTERNS DETECTED — the analyzer needs ~2 weeks of logged data
-            (sleep, mood, spend) before it surfaces anything.
+            (sleep, mood{NOVAVERSE ? '' : ', spend'}) before it surfaces anything.
           </Splash>
         ) : (
           <div className="hpat">

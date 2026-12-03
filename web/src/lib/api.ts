@@ -11,6 +11,8 @@
  * cookie. There is no token in localStorage for XSS to lift.
  */
 
+import { NOVAVERSE } from './edition';
+
 export const API_BASE: string =
   (import.meta.env.VITE_API_URL as string | undefined) ??
   (import.meta.env.DEV ? 'http://localhost:3001' : '');
@@ -55,6 +57,12 @@ async function request<T>(
     credentials: 'include', // send/receive the httpOnly auth cookie
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+
+  // Signed out of Novaverse: its gate answered with the sign-in page. Reload to land on it.
+  if (NOVAVERSE && res.redirected) {
+    window.location.reload();
+    throw new ApiError('Signed out', 401);
+  }
 
   // 204 No Content
   if (res.status === 204) return undefined as T;
@@ -771,6 +779,7 @@ export interface IntegrationSettings {
   steamId: string | null;         // the member's own Steam64 ID (17 digits)
   steamApiKeySet: boolean;        // a personal Steam Web API key is stored (write-only)
   steamServerKey: boolean;        // the server has an app key, so an ID alone is enough
+  dayPlan?: boolean; // Novaverse edition: the morning plan is connected
 }
 
 /** The full /api/settings payload: display + AI + R&R + integration blocks. */

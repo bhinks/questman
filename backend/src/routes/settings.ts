@@ -21,6 +21,7 @@ import { prisma } from '../server';
 import { AuthRequest } from '../middleware/auth';
 import { asyncHandler } from '../middleware/errorHandler';
 import { config } from '../config';
+import { NOVAVERSE } from '../edition';
 import { AI_DEFAULTS, tokensUsedToday } from '../services/llm';
 import Anthropic from '@anthropic-ai/sdk';
 import { logger } from '../utils/logger';
@@ -156,6 +157,8 @@ function project(s: SettingsRow | null) {
     // and whether the server has an app key to fall back on.
     steamApiKeySet: !!steamApiKey,
     steamServerKey: !!process.env.STEAM_API_KEY?.trim(),
+    // Novaverse edition: is the morning plan (routes/sync.ts) connected?
+    dayPlan: NOVAVERSE && !!process.env.QUESTMAN_SYNC_KEY,
   };
 }
 

@@ -18,6 +18,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Icon } from './Icon';
+import { NOVAVERSE } from '../lib/edition';
 import { api } from '../lib/api';
 import type {
   PlayerResponse, PlayerSnapshot, TodayResponse,
@@ -376,7 +377,7 @@ export function AppShell({ activeTab, onTabChange, children, onUpload, onJackIn,
               <span style={{ color: 'var(--amber)' }}>
                 €${p ? (p.eddies >= 1000 ? (p.eddies / 1000).toFixed(1) + 'K' : p.eddies) : '—'}
               </span>
-              <button
+              {!NOVAVERSE && <><button
                 onClick={() => { if (confirm('Revoke ALL sessions on every device?')) logoutAll(); }}
                 title="Revoke all sessions (sign out everywhere)"
                 aria-label="Revoke all sessions"
@@ -390,7 +391,7 @@ export function AppShell({ activeTab, onTabChange, children, onUpload, onJackIn,
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-ghost)', padding: 0, display: 'inline-flex' }}
               >
                 <Icon name="close" size={10} />
-              </button>
+              </button></>}
             </div>
           </div>
         </aside>
@@ -491,7 +492,7 @@ export function AppShell({ activeTab, onTabChange, children, onUpload, onJackIn,
         <span className={uplink ? 'lit' : ''} style={uplink ? undefined : { color: 'var(--red)' }}>
           ● UPLINK {uplink ? 'STABLE' : 'DOWN'}
         </span>
-        <span>LOCAL VAULT · ENCRYPTED</span>
+        <span>{NOVAVERSE ? 'NOVAVERSE EDITION' : 'LOCAL VAULT · ENCRYPTED'}</span>
         <span>{activeIce > 0 ? `ICE: ${activeIce} ACTIVE` : 'ICE: NONE DETECTED'}</span>
         <span style={{ marginLeft: 'auto' }}>
           CLEARED {today ? `${today.completedCount}/${today.totalCount}` : '—'}

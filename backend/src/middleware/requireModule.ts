@@ -233,6 +233,14 @@ export function restrictWrittenKeys(allowed: readonly string[]): Gate {
   };
 }
 
+/** Express gate for everyone: a PUT may only carry the keys in `allowed` (the Novaverse edition). */
+export function allowWrittenKeys(allowed: readonly string[]) {
+  return (req: AuthRequest, res: Response, next: NextFunction): void => {
+    if (req.method === 'PUT' && disallowedWriteKeys(req.body, allowed).length > 0) return deny(req, res);
+    next();
+  };
+}
+
 /**
  * PUT /api/settings for a restricted member: RESTRICTED_SETTINGS_KEYS only.
  * The ingest-token and model-discovery sub-paths take requireUnrestricted()

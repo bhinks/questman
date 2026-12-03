@@ -75,6 +75,12 @@ export interface GenerateResult {
   questCount: number;
 }
 
+/** A day planned elsewhere (routes/sync.ts): which candidates to load and how to word them. */
+export type DayPlan = { key: string; title: string; description: string; emoji: string }[];
+
+/** A candidate's name across processes and hours (candidateId is per batch). */
+export const planKey = (c: QuestCandidate): string => `${c.source}:${c.sourceId ?? c.baseTitle}`;
+
 export class QuestEngine {
   private weather = new WeatherService();
   // Lazy GamificationService for the once-per-day economy roll-over awards
@@ -91,7 +97,7 @@ export class QuestEngine {
    * Lazy entry point: caller is the first request hitting `today`.
    * Atomic create-or-noop guarded by DailyQuestRun's unique constraint.
    */
-  async ensureToday(userId: string): Promise<GenerateResult> {
+  async ensureToday(userId: string, plan?: DayPlan): Promise<GenerateResult> {
     const today = startOfLocalDay();
 
     // Race: try to claim "this user generated today's run". P2002 = lost.
@@ -189,7 +195,17 @@ export class QuestEngine {
     let generator: GenerateResult['generator'];
     let chosen: { candidate: QuestCandidate; theme: ThemedQuest | null }[];
 
-    if (themed && themed.quests.length > 0) {
+    const byKey = new Map(candidates.map(c => [planKey(c), c]));
+    const planned = [...new Map((plan ?? []).map(q => [q.key, q])).values()]
+      .filter(q => byKey.has(q.key) && this.candidateAllowedForAi(byKey.get(q.key)!, ai));
+    if (planned.length > 0) {
+      generator = 'ai';
+      chosen = planned.map(q => ({ candidate: byKey.get(q.key)!, theme: { ...q, candidateId: byKey.get(q.key)!.candidateId } }));
+      // What the plan couldn't see still gets a couple of places, and a must-do is never dropped.
+      const left = candidates.filter(c => !chosen.some(p => p.candidate === c));
+      const hidden = this.pickFallback(left.filter(c => !aiVisible.includes(c)), 2);
+      for (const c of left) if (c.mustDo || hidden.includes(c)) chosen.push({ candidate: c, theme: null });
+    } else if (themed && themed.quests.length > 0) {
       generator = 'ai';
       const byId = new Map(candidates.map(c => [c.candidateId, c]));
       chosen = themed.quests
@@ -840,7 +856,7 @@ export class QuestEngine {
    * → social/NPCs.) Denied candidates still become quests via the
    * deterministic path — the model just never sees the underlying data.
    */
-  private candidateAllowedForAi(c: QuestCandidate, ai: AiSettings): boolean {
+  candidateAllowedForAi(c: QuestCandidate, ai: AiSettings): boolean {
     if (!ai.aiAccessFinance && (c.moduleKey === 'finance' || c.source === 'finance' || c.source === 'bill')) return false;
     if (!ai.aiAccessHealth && (c.moduleKey === 'vitals' || c.moduleKey === 'fitness' || c.source === 'vitals' || c.source === 'workout')) return false;
     if (!ai.aiAccessSocial && (c.moduleKey === 'social' || c.source === 'npc')) return false;

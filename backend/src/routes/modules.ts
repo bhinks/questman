@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../server';
 import { AuthRequest } from '../middleware/auth';
 import { AppError, asyncHandler } from '../middleware/errorHandler';
+import { OFF_MODULES } from '../edition';
 
 const router = express.Router();
 
@@ -37,7 +38,7 @@ router.get('/', asyncHandler(async (req: AuthRequest, res) => {
   const modules = await prisma.module.findMany({
     where: {
       userId: req.user!.id,
-      ...(keyFilter ? { key: { in: keyFilter } } : {}),
+      key: { notIn: [...OFF_MODULES], ...(keyFilter ? { in: keyFilter } : {}) },
     },
     orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
   });

@@ -16,6 +16,7 @@
  * which candidates/digest lines belong to which domain — but they all read
  * the same AiSettings fetched here.
  */
+import { NOVAVERSE } from '../edition';
 import Anthropic from '@anthropic-ai/sdk';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { config } from '../config';
@@ -102,6 +103,7 @@ export async function getAiSettings(db: Db, userId: string): Promise<AiSettings>
 
 /** Can the chosen provider serve a call at all? (Ollama needs no key.) */
 export function providerAvailable(s: AiSettings): boolean {
+  if (NOVAVERSE) return false; // no live AI there: hq plans the day once (routes/sync.ts)
   return s.aiProvider === 'ollama' ? true : !!config.anthropic.apiKey;
 }
 

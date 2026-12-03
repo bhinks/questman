@@ -10,7 +10,7 @@ import { config } from './config';
 import { logger } from './utils/logger';
 import { errorHandler } from './middleware/errorHandler';
 import { authMiddleware } from './middleware/auth';
-import { requireModule, requireUnrestricted, restrictSettingsWrite, restrictWrittenKeys, RESTRICTED_HANDLER_KEYS, ROUTE_GATES } from './middleware/requireModule';
+import { allowWrittenKeys, requireModule, requireUnrestricted, restrictSettingsWrite, restrictWrittenKeys, RESTRICTED_HANDLER_KEYS, ROUTE_GATES } from './middleware/requireModule';
 import { rateLimit } from './middleware/rateLimit';
 import { startHealthPull, resolveHubUserId } from './services/healthSync';
 import { WebSocketService } from './services/WebSocketService';
@@ -52,6 +52,8 @@ import giftRoutes from './routes/gifts';
 import hubRoutes from './routes/hub';
 import { adminAuth } from './middleware/admin';
 import { apiKeyAuth } from './middleware/apiKeyAuth';
+import { NOVAVERSE, SETTINGS_KEYS, editionGate } from './edition';
+import syncRoutes from './routes/sync';
 
 const app = express();
 const server = createServer(app);
@@ -89,6 +91,8 @@ morgan.token('safeUrl', (req: any) => {
 const LOG_FORMAT =
   ':remote-addr - :remote-user [:date[clf]] ":method :safeUrl HTTP/:http-version" :status :res[content-length] ":referrer" ":user-agent"';
 app.use(morgan(LOG_FORMAT, { stream: { write: message => logger.info(message.trim()) } }));
+
+if (NOVAVERSE) app.use(editionGate);
 
 // Health check
 app.get('/health', (req, res) => {
@@ -158,6 +162,7 @@ app.use('/api/recurring', authMiddleware, gate('/api/recurring'), recurringRoute
 // answer first.
 app.use('/api/settings/ingest-token', authMiddleware, requireUnrestricted());
 app.use('/api/settings/models', authMiddleware, requireUnrestricted());
+if (NOVAVERSE) app.use('/api/settings', authMiddleware, allowWrittenKeys(SETTINGS_KEYS));
 app.use('/api/settings', authMiddleware, restrictSettingsWrite(), settingsRoutes);
 app.use('/api/focus', authMiddleware, focusRoutes);
 app.use('/api/steam', authMiddleware, gate('/api/steam'), steamRoutes);
@@ -165,6 +170,8 @@ app.use('/api/steam', authMiddleware, gate('/api/steam'), steamRoutes);
 app.use('/api/gifts', authMiddleware, giftRoutes);
 // NovaHQ landing card badge (own auth: the NovaID session, else the Questman cookie).
 app.use('/api/hub', hubRoutes);
+// Novaverse edition: the once-a-day plan from hq (own key auth).
+if (NOVAVERSE) app.use('/api/sync', syncRoutes);
 // Admin routes: accept either a logged-in admin JWT or the ADMIN_API_KEY header.
 app.use('/api/admin', adminAuth, adminRoutes);
 // API key management (requires a logged-in session). Restricted members may
@@ -276,6 +283,7 @@ server.listen(PORT, () => {
   logger.info(`📊 Database: ${config.database.url}`);
   // One-time: migrate the old global integration env (location, calendar,
   // health pull, ingest token) onto the hub user's own settings. Idempotent.
+  if (NOVAVERSE) return;
   void seedHubUserIntegrations();
   // Per-user health pull scheduler: polls each user who has set a
   // healthPullUrl from their own phone on their own cadence.

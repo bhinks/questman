@@ -20,9 +20,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { NOVAVERSE } from '../lib/edition';
 import { api } from '../lib/api';
 import type { DisplaySettings, SettingsResponse } from '../lib/api';
 import { AiCalibrationPanel } from './AiCalibration';
+import { DayPlanPanel } from './DayPlanPanel';
 import { ApiKeyPanel } from './ApiKeyPanel';
 import { IntegrationsPanel } from './IntegrationsPanel';
 import { Icon } from './Icon';
@@ -140,13 +142,13 @@ export function CalibrationView({ restricted = false }: { restricted?: boolean }
       {!restricted && (
         <>
           {/* AI Calibration (neural governor) sits above display tuning */}
-          <AiCalibrationPanel />
+          {NOVAVERSE ? <DayPlanPanel /> : <AiCalibrationPanel />}
 
           {/* Per-user integrations: location, calendar & health */}
           <IntegrationsPanel />
 
           {/* API Access (external bearer-token API) */}
-          <ApiKeyPanel />
+          {!NOVAVERSE && <ApiKeyPanel />}
         </>
       )}
 

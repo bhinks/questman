@@ -14,6 +14,7 @@
  */
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { NOVAVERSE } from '../lib/edition';
 import { api } from '../lib/api';
 import { Icon } from './Icon';
 
@@ -424,7 +425,7 @@ function GameRow({ game, isAdding, isAdded, onAddToMedia }: {
         </span>
       )}
 
-      <button
+      {!NOVAVERSE && <button
         className="btn-ghost mono"
         style={{
           fontSize: '0.625rem', flexShrink: 0, padding: '3px 8px',
@@ -442,7 +443,7 @@ function GameRow({ game, isAdding, isAdded, onAddToMedia }: {
         ) : (
           <><Icon name="play" size={10} /> QUEUE</>
         )}
-      </button>
+      </button>}
     </div>
   );
 }

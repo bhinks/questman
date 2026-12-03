@@ -16,6 +16,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { NOVAVERSE } from '../lib/edition';
 import { api } from '../lib/api';
 import { Icon } from './Icon';
 
@@ -35,7 +36,7 @@ export function QuickCapture({ open, onClose, onAdded }: {
   const crewQ = useQuery({
     queryKey: ['gifts', 'crew'],
     queryFn: () => api.get<{ crew: Array<{ id: string; name: string }> }>('/api/gifts/crew').then(r => r.crew),
-    enabled: open,
+    enabled: open && !NOVAVERSE, // no sending tasks to other members there
     staleTime: 5 * 60_000,
   });
   const crew = crewQ.data ?? [];

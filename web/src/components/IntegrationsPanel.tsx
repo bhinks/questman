@@ -22,6 +22,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { NOVAVERSE } from '../lib/edition';
 import { api } from '../lib/api';
 import type { AppSettings, SettingsResponse } from '../lib/api';
 import { Icon } from './Icon';
@@ -104,6 +105,7 @@ export function IntegrationsPanel() {
   const qc = useQueryClient();
   const [copied, setCopied] = useState(false);
   const [locMsg, setLocMsg] = useState('');
+  const [town, setTown] = useState('');
 
   const settingsQ = useQuery({
     queryKey: ['settings'],
@@ -178,6 +180,27 @@ export function IntegrationsPanel() {
     }, () => setLocMsg('LOCATION BLOCKED · TYPE IT IN INSTEAD'), { timeout: 10000, maximumAge: 600000 });
   };
 
+  /** Look a town up by name (Open-Meteo's free geocoder, the same people as the forecast). */
+  const findTown = async () => {
+    const name = town.trim();
+    if (!name) return;
+    setLocMsg('LOOKING…');
+    try {
+      // "Portland, Oregon": search the town, then prefer the match whose region fits the rest
+      const [city, ...rest] = name.split(',').map(p => p.trim().toLowerCase());
+      const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=10&name=${encodeURIComponent(city)}`);
+      const hits = ((await r.json()).results ?? []) as Array<{ name: string; admin1?: string; country?: string; country_code?: string; latitude: number; longitude: number }>;
+      const want = rest.filter(Boolean);
+      const hit = hits.find(h => want.every(w => [h.admin1, h.country, h.country_code].some(x => x?.toLowerCase().startsWith(w)))) ?? null;
+      if (!hit) { setLocMsg(hits.length ? 'NOT FOUND THERE · TRY THE FULL STATE OR COUNTRY NAME' : 'NO TOWN BY THAT NAME'); return; }
+      const lat = Math.round(hit.latitude * 100) / 100;
+      const lon = Math.round(hit.longitude * 100) / 100;
+      tune({ weatherLat: String(lat), weatherLon: String(lon) });
+      persist({ weatherLat: lat, weatherLon: lon });
+      setLocMsg(`SET TO ${[hit.name, hit.admin1, hit.country].filter(Boolean).join(', ').toUpperCase()}`);
+    } catch { setLocMsg('LOOKUP FAILED · TYPE THE NUMBERS IN INSTEAD'); }
+  };
+
   const commitSteamId = () => {
     const raw = (formRef.current?.steamId ?? '').trim();
     const next = raw === '' ? null : raw;
@@ -209,7 +232,7 @@ export function IntegrationsPanel() {
     <div className="ncx-panel">
       {/* ---- Header ---- */}
       <div style={{ padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-        <span style={SECTION_HEADER}>YOUR INTEGRATIONS · LOCATION · CALENDAR · STEAM · HEALTH</span>
+        <span style={SECTION_HEADER}>YOUR INTEGRATIONS · {NOVAVERSE ? 'LOCATION · STEAM' : 'LOCATION · CALENDAR · STEAM · HEALTH'}</span>
         <span className="ncx-serial" style={{ color: save.isPending || rotate.isPending ? 'var(--amber)' : 'var(--lime)' }}>
           {save.isPending || rotate.isPending ? '▴ WRITING…' : '● SYNCED'}
         </span>
@@ -221,6 +244,23 @@ export function IntegrationsPanel() {
         <span className="ncx-serial" style={{ color: locConfigured ? 'var(--cyan)' : 'var(--text-ghost)' }}>
           {locConfigured ? 'WEATHER LIVE' : 'NO COORDS'}
         </span>
+      </div>
+      <div style={ROW}>
+        <div style={ROW_LABEL}>
+          <div style={SECTION_HEADER}>TOWN</div>
+          <div className="ncx-serial" style={ROW_HINT}>E.G. PORTLAND, OREGON · FILLS IN THE NUMBERS BELOW</div>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input
+            aria-label="Town"
+            value={town}
+            placeholder="Town, state or country"
+            style={{ ...INPUT, width: 190 }}
+            onChange={e => setTown(e.target.value)}
+            onKeyUp={e => e.key === 'Enter' && findTown()}
+          />
+          <button type="button" className="btn" style={{ padding: '8px 14px', fontSize: '0.6875rem' }} onClick={findTown}>FIND</button>
+        </div>
       </div>
       <div style={ROW}>
         <div style={ROW_LABEL}>
@@ -262,6 +302,7 @@ export function IntegrationsPanel() {
       </div>
 
       {/* ---- Calendar ---- */}
+      {!NOVAVERSE && <>
       <div style={{ padding: '14px 18px 6px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, borderTop: '1px solid var(--line)' }}>
         <span style={SECTION_HEADER}>CALENDAR FEEDS</span>
         <span className="ncx-serial" style={{ color: calConfigured ? 'var(--cyan)' : 'var(--text-ghost)' }}>
@@ -281,6 +322,8 @@ export function IntegrationsPanel() {
           onBlur={commitIcs}
         />
       </div>
+
+      </>}
 
       {/* ---- Steam ---- */}
       <div style={{ padding: '14px 18px 6px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, borderTop: '1px solid var(--line)' }}>
@@ -332,6 +375,7 @@ export function IntegrationsPanel() {
       </div>
 
       {/* ---- Phone uplink: pull config ---- */}
+      {!NOVAVERSE && <>
       <div style={{ padding: '14px 18px 6px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, borderTop: '1px solid var(--line)' }}>
         <span style={SECTION_HEADER}>PHONE UPLINK · PULL</span>
         <span className="ncx-serial" style={{ color: healthConfigured ? 'var(--cyan)' : 'var(--text-ghost)' }}>
@@ -444,6 +488,8 @@ export function IntegrationsPanel() {
           <Icon name="repeat" size={13} /> {s.ingestToken ? 'ROTATE TOKEN' : 'GENERATE TOKEN'}
         </button>
       </div>
+
+      </>}
 
       {save.isError && (
         <div style={{ padding: '8px 18px', borderTop: '1px solid var(--line)' }}>

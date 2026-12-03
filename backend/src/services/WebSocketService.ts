@@ -1,6 +1,7 @@
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import { logger } from '../utils/logger';
-import { AuthRequest, readCookie, verifyAuthToken, AUTH_COOKIE } from '../middleware/auth';
+import { readCookie, verifyAuthToken, verifyEdgeMember, AUTH_COOKIE } from '../middleware/auth';
+import { NOVAVERSE } from '../edition';
 
 interface AuthenticatedSocket extends Socket {
   userId?: string;
@@ -25,6 +26,10 @@ export class WebSocketService {
    */
   private async authenticateSocket(socket: AuthenticatedSocket, next: Function) {
     try {
+      if (NOVAVERSE) {
+        socket.userId = (await verifyEdgeMember(socket.handshake.headers)).id;
+        return next();
+      }
       // The httpOnly cookie rides along on the handshake; fall back to the
       // auth payload / Authorization header for non-browser clients.
       const token = readCookie(socket.handshake.headers.cookie, AUTH_COOKIE)

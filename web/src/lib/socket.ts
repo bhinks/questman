@@ -24,7 +24,10 @@ export function connectSocket(): Socket | null {
   // socket.io's default origin is API_BASE; pass "" in prod to use
   // same-origin (the nginx proxy fronts /socket.io). withCredentials sends
   // the httpOnly auth cookie on the handshake (the server authenticates it).
-  socket = io(API_BASE || window.location.origin, {
+  // A path-only API_BASE (/questman) is a mount point: socket.io would read it as a namespace.
+  const mount = API_BASE.startsWith('/') ? API_BASE : '';
+  socket = io((mount ? '' : API_BASE) || window.location.origin, {
+    path: `${mount}/socket.io`,
     withCredentials: true,
     transports: ['websocket', 'polling'],
     autoConnect: true,

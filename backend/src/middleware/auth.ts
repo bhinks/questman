@@ -3,6 +3,9 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config';
 import { prisma } from '../server';
 import { AppError } from './errorHandler';
+import type { IncomingHttpHeaders } from 'http';
+import { NOVAVERSE, edgeMember } from '../edition';
+import { provisionLifeHub } from '../utils/provision';
 
 export interface AuthRequest extends Request {
   user?: {
@@ -56,6 +59,39 @@ export async function verifyAuthToken(token: string): Promise<{ id: string; emai
   return { id: user.id, email: user.email, name: user.name, role: user.role };
 }
 
+type SessionUser = { id: string; email: string; name: string | null; role: string };
+
+// One promise per member, so a first page load (ten requests at once) creates the account once.
+const members = new Map<string, Promise<SessionUser>>();
+
+async function loadMember(id: string, name: string): Promise<SessionUser> {
+  const email = `u${id}@novaverse.local`;
+  const select = { id: true, email: true, name: true, role: true } as const;
+  const user = await prisma.user.upsert({
+    where: { email },
+    update: { name },
+    // '!edge' can never match a bcrypt hash: nobody signs in with a Questman password here.
+    create: { email, name, password: '!edge', role: 'user', settings: { create: {} } },
+    select,
+  });
+  await provisionLifeHub(prisma, user.id);
+  return user;
+}
+
+/** Novaverse edition: the member Caddy vouches for (created on their first visit). */
+export async function verifyEdgeMember(headers: IncomingHttpHeaders): Promise<SessionUser> {
+  const m = edgeMember(headers);
+  if (!m) throw new AppError('Not signed in', 401);
+  const key = `${m.id}:${m.name}`;
+  let p = members.get(key);
+  if (!p) {
+    p = loadMember(m.id, m.name);
+    members.set(key, p);
+    p.catch(() => members.delete(key));
+  }
+  return p;
+}
+
 /** The session JWT from the httpOnly cookie (primary) or, as a fallback for
  *  API clients/tests, the Authorization header. */
 function tokenFromRequest(req: Request): string | undefined {
@@ -69,6 +105,10 @@ export const authMiddleware = async (
   next: NextFunction
 ) => {
   try {
+    if (NOVAVERSE) {
+      req.user = await verifyEdgeMember(req.headers);
+      return next();
+    }
     const token = tokenFromRequest(req);
     if (!token) throw new AppError('No token provided', 401);
     req.user = await verifyAuthToken(token);

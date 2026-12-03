@@ -453,7 +453,7 @@ function SubHeader({ label, serial }: { label: string; serial?: string }) {
  * Chamfered ON/OFF pair (same keyed-remount pattern as the ticker toggle —
  * className flips primary ↔ plain, key forces a remount instead of a morph).
  */
-function ToggleRow(props: {
+export function ToggleRow(props: {
   label: string;
   hint: string;
   on: boolean;

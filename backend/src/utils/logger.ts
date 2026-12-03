@@ -1,5 +1,6 @@
 import winston from 'winston';
 import { config } from '../config';
+import { NOVAVERSE } from '../edition';
 
 const logFormat = winston.format.combine(
   winston.format.timestamp(),
@@ -23,7 +24,7 @@ export const logger = winston.createLogger({
 });
 
 // Add file logging in production
-if (config.nodeEnv === 'production') {
+if (config.nodeEnv === 'production' && !NOVAVERSE) { // Novaverse: Docker keeps the logs
   logger.add(
     new winston.transports.File({
       filename: 'logs/error.log',
