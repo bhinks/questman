@@ -386,10 +386,10 @@ export function HabitForm({
       : null,
     minIntervalDays: minIntervalDays === '' ? null : minIntervalDays,
     weatherRule: outdoor ? toRule(weather) : null,
-    // Blank date: none for a weather task (it waits for good weather); otherwise leave it as is
-    // (a new plain task is due today).
+    // Blank date: none for a weather task (it waits for good weather); a plain one-off is due
+    // today, so one whose weather rule was just removed doesn't sit dateless and never come up.
     ...(cadence === 'once'
-      ? { dueDate: dueDay ? dayToIso(dueDay) : outdoor ? null : undefined }
+      ? { dueDate: dueDay ? dayToIso(dueDay) : outdoor ? null : dayToIso(localDay(new Date())) }
       : {}),
     ...(kind === 'chore' ? { projectId } : {}),
   });
