@@ -5,8 +5,8 @@
  */
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '../lib/api';
-import type { Habit, Module, Project } from '../lib/api';
+import { api, OUTDOOR_PRESET } from '../lib/api';
+import type { GoodDays, Habit, Module, Project, WeatherRule } from '../lib/api';
 import { useFocusTotals, fmtFocusMin } from '../lib/useFocusTotals';
 import { Icon } from './Icon';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -206,6 +206,7 @@ function Row({
             {habit.description}
           </div>
         )}
+        {!done && habit.goodDays && <div style={{ marginTop: 3 }}><GoodDaysLine goodDays={habit.goodDays} /></div>}
       </div>
 
       {habit.weatherRule?.outdoor && (
@@ -358,15 +359,11 @@ export function HabitForm({
   const [estMinutes, setEstMinutes] = useState<number | ''>(habit?.estMinutes ?? '');
   // Min days between completions (blank = no throttle).
   const [minIntervalDays, setMinIntervalDays] = useState<number | ''>(habit?.minIntervalDays ?? '');
-  // Outdoor (weather-aware) gating.
+  // Weather condition (optional): the task or chore only comes up on days that meet it.
   const [outdoor, setOutdoor] = useState(!!habit?.weatherRule?.outdoor);
-  const [weather, setWeather] = useState({
-    dryDaysRequired: habit?.weatherRule?.dryDaysRequired ?? 1,
-    maxRainTodayIn: habit?.weatherRule?.maxRainTodayIn ?? 0.1,
-    minTempF: habit?.weatherRule?.minTempF ?? 40,
-    maxTempF: habit?.weatherRule?.maxTempF ?? 90,
-    maxWindMph: habit?.weatherRule?.maxWindMph ?? 20,
-  });
+  const [weather, setWeather] = useState<WeatherVals>(toVals(habit?.weatherRule ?? OUTDOOR_PRESET));
+  // One-off due date ("YYYY-MM-DD", blank = none). For a weather task it's only the backstop.
+  const [dueDay, setDueDay] = useState(habit?.dueDate ? localDay(new Date(habit.dueDate)) : '');
 
   const handleDifficulty = (next: 'easy' | 'medium' | 'hard') => {
     setDifficulty(next);
@@ -388,7 +385,12 @@ export function HabitForm({
       ? { daysOfWeek: daysOfWeek.length > 0 ? daysOfWeek : [1] }
       : null,
     minIntervalDays: minIntervalDays === '' ? null : minIntervalDays,
-    weatherRule: outdoor ? { outdoor: true, ...weather } : null,
+    weatherRule: outdoor ? toRule(weather) : null,
+    // Blank date: none for a weather task (it waits for good weather); otherwise leave it as is
+    // (a new plain task is due today).
+    ...(cadence === 'once'
+      ? { dueDate: dueDay ? dayToIso(dueDay) : outdoor ? null : undefined }
+      : {}),
     ...(kind === 'chore' ? { projectId } : {}),
   });
 
@@ -460,6 +462,13 @@ export function HabitForm({
         )}
       </div>
 
+      {cadence === 'once' && (
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, alignSelf: 'flex-start' }}>
+          <span className="kicker">{outdoor ? 'DUE BY (OPTIONAL BACKSTOP)' : 'DUE'}</span>
+          <input type="date" value={dueDay} onChange={e => setDueDay(e.target.value)} style={{ ...inputStyle, width: 170 }} />
+        </label>
+      )}
+
       {needsDayPicker && (
         <DayOfWeekPicker
           value={daysOfWeek}
@@ -489,8 +498,17 @@ export function HabitForm({
             style={{ accentColor: 'var(--cyan)', width: 16, height: 16 }}
           />
           <Icon name="eye" size={14} style={{ color: 'var(--cyan)' }} />
-          <span style={{ fontSize: '0.8125rem', color: 'var(--text)' }}>Outdoor (weather-aware)</span>
+          <span style={{ fontSize: '0.8125rem', color: 'var(--text)' }}>Weather condition</span>
         </label>
+        <button
+          type="button"
+          className="btn"
+          style={{ padding: '6px 12px', fontSize: '0.6875rem', marginBottom: 4 }}
+          title="A dry day, no rain for the 2 days before, highs 60-75 °F"
+          onClick={() => { setOutdoor(true); setWeather(toVals(OUTDOOR_PRESET)); }}
+        >
+          ☀ OUTDOOR PRESET
+        </button>
       </div>
 
       {outdoor && (
@@ -569,31 +587,71 @@ function DayOfWeekPicker({
 }
 
 /**
- * Compact threshold grid for an outdoor habit's weather rule. The
- * backend (WeatherService) gates the quest on these against Open-Meteo
- * and degrades to interval-only when no HUB_LAT/HUB_LON is configured.
+ * The weather condition's fields. Blank = no limit. The backend checks them
+ * against Open-Meteo (services/forecast + WeatherService) for the location set
+ * in Settings; with no location nothing weather-related runs.
  */
 interface WeatherVals {
-  dryDaysRequired: number;
-  maxRainTodayIn: number;
-  minTempF: number;
-  maxTempF: number;
-  maxWindMph: number;
+  needsDry: boolean;
+  dryDaysRequired: number | '';
+  minTempF: number | '';
+  maxTempF: number | '';
+  maxRainTodayIn: number | '';
+  maxWindMph: number | '';
 }
+type NumKey = Exclude<keyof WeatherVals, 'needsDry'>;
+const NUM_KEYS: NumKey[] = ['dryDaysRequired', 'minTempF', 'maxTempF', 'maxRainTodayIn', 'maxWindMph'];
+
+function toVals(r: WeatherRule): WeatherVals {
+  return {
+    needsDry: !!r.needsDry,
+    dryDaysRequired: r.dryDaysRequired ?? '',
+    minTempF: r.minTempF ?? '',
+    maxTempF: r.maxTempF ?? '',
+    maxRainTodayIn: r.maxRainTodayIn ?? '',
+    maxWindMph: r.maxWindMph ?? '',
+  };
+}
+function toRule(v: WeatherVals): WeatherRule {
+  const rule: WeatherRule = { outdoor: true };
+  if (v.needsDry) rule.needsDry = true;
+  for (const k of NUM_KEYS) if (v[k] !== '') rule[k] = v[k] as number;
+  return rule;
+}
+
+/** "YYYY-MM-DD" for a Date in local time, and back to an ISO instant at local midnight. */
+function localDay(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function dayToIso(day: string): string {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(y, m - 1, d).toISOString();
+}
+
 function WeatherFields({
   value, onChange,
 }: { value: WeatherVals; onChange: (v: WeatherVals) => void }) {
-  const set = (k: keyof WeatherVals, v: number) => onChange({ ...value, [k]: v });
-  const fields: { key: keyof WeatherVals; label: string; min: number; max: number; step: number }[] = [
-    { key: 'dryDaysRequired', label: 'DRY DAYS', min: 0, max: 14, step: 1 },
+  const set = (k: NumKey, raw: string, min: number, max: number) =>
+    onChange({ ...value, [k]: raw === '' ? '' : Math.max(min, Math.min(max, Number(raw))) });
+  const fields: { key: NumKey; label: string; min: number; max: number; step: number }[] = [
+    { key: 'dryDaysRequired', label: 'DRY DAYS BEFORE', min: 0, max: 14, step: 1 },
+    { key: 'minTempF', label: 'HIGH AT LEAST °F', min: -40, max: 140, step: 1 },
+    { key: 'maxTempF', label: 'HIGH AT MOST °F', min: -40, max: 140, step: 1 },
     { key: 'maxRainTodayIn', label: 'MAX RAIN (IN)', min: 0, max: 4, step: 0.05 },
-    { key: 'minTempF', label: 'MIN °F', min: -40, max: 140, step: 1 },
-    { key: 'maxTempF', label: 'MAX °F', min: -40, max: 140, step: 1 },
     { key: 'maxWindMph', label: 'MAX WIND (MPH)', min: 0, max: 120, step: 1 },
   ];
   return (
     <div className="panel-inset" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <span className="kicker">WEATHER WINDOW — only surface this quest when…</span>
+      <span className="kicker">WEATHER: comes up on days when… (blank = no limit)</span>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+        <input
+          type="checkbox"
+          checked={value.needsDry}
+          onChange={e => onChange({ ...value, needsDry: e.target.checked })}
+          style={{ accentColor: 'var(--cyan)', width: 16, height: 16 }}
+        />
+        <span style={{ fontSize: '0.8125rem', color: 'var(--text)' }}>Dry that day (no rain or snow)</span>
+      </label>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
         {fields.map(f => (
           <label key={f.key} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -603,14 +661,45 @@ function WeatherFields({
               min={f.min}
               max={f.max}
               step={f.step}
+              placeholder="any"
               value={value[f.key]}
-              onChange={e => set(f.key, Math.max(f.min, Math.min(f.max, Number(e.target.value))))}
-              style={{ ...inputStyle, width: 76 }}
+              onChange={e => set(f.key, e.target.value, f.min, f.max)}
+              style={{ ...inputStyle, width: 96 }}
             />
           </label>
         ))}
       </div>
     </div>
+  );
+}
+
+const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** "Good days: Thu 10, Sat 12", "No good day in the next 2 weeks", or why it can't tell. */
+export function GoodDaysLine({ goodDays }: { goodDays: GoodDays | undefined }) {
+  if (!goodDays) return null;
+  const style: React.CSSProperties = { fontSize: '0.6875rem', display: 'inline-flex', alignItems: 'center', gap: 5 };
+  if (goodDays.status === 'no-location') {
+    return (
+      <span className="mono" style={{ ...style, color: 'var(--amber)' }}>
+        <Icon name="bell" size={10} /> No location set: add your town or ZIP in Settings → Your integrations to find good days
+      </span>
+    );
+  }
+  if (goodDays.status === 'unavailable') {
+    return <span className="mono" style={{ ...style, color: 'var(--text-faint)' }}>Forecast unavailable right now</span>;
+  }
+  if (goodDays.days.length === 0) {
+    return <span className="mono" style={{ ...style, color: 'var(--text-dim)' }}>No good day in the next 2 weeks</span>;
+  }
+  const label = (day: string) => {
+    const [y, m, d] = day.split('-').map(Number);
+    return `${WEEKDAY[new Date(y, m - 1, d).getDay()]} ${d}`;
+  };
+  return (
+    <span className="mono" style={{ ...style, color: 'var(--lime)' }}>
+      ☀ Good days: {goodDays.days.map(label).join(', ')}
+    </span>
   );
 }
 

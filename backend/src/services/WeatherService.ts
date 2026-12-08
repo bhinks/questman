@@ -18,15 +18,22 @@
  *     axis). We never block quest generation on the weather provider.
  *
  * The weather rule lives on Habit.weatherRule as a JSON string:
- *   { outdoor: true, dryDaysRequired?, maxRainTodayIn?,
+ *   { outdoor: true, needsDry?, dryDaysRequired?, maxRainTodayIn?,
  *     minTempF?, maxTempF?, maxWindMph? }
+ *
+ * One-off weather TASKS (Brent's yard jobs) are scheduled by the two-week
+ * outlook instead (services/forecast.ts + utils/goodDays.ts): they come up on
+ * the days that meet the rule, with their due date as a backstop.
  */
 import { logger } from '../utils/logger';
 import { startOfLocalDay } from '../utils/dates';
+import { DRY_THRESHOLD_IN } from '../utils/goodDays';
 
 /** Parsed shape of Habit.weatherRule. All gates optional but `outdoor`. */
 export interface WeatherRule {
   outdoor: boolean;
+  /** No rain or snow that day (at most a trace, DRY_THRESHOLD_IN). */
+  needsDry?: boolean;
   /** Require this many consecutive dry days immediately before today. */
   dryDaysRequired?: number;
   /** Max precipitation forecast for today, in inches. */
@@ -97,9 +104,8 @@ export interface WeatherEvaluation {
   bestWindow?: string;
 }
 
-// A day with ≤ this much precip counts as "dry" for the streak check.
-// 0.04 in ≈ 1 mm — a trace that won't leave the ground soggy.
-const DRY_THRESHOLD_IN = 0.04;
+// A day with ≤ DRY_THRESHOLD_IN (0.04 in ≈ 1 mm, a trace that won't leave the
+// ground soggy) counts as "dry" for the streak check; see utils/goodDays.
 // Daylight band considered for the best-window scan (local hours).
 const DAY_START_HOUR = 7;
 const DAY_END_HOUR = 20;
@@ -167,6 +173,10 @@ export class WeatherService {
     if (rule.dryDaysRequired !== undefined && snap.dryDayStreak < rule.dryDaysRequired) {
       hard.push(`needs ${rule.dryDaysRequired} dry day(s), has ${snap.dryDayStreak}`);
     }
+    // "Needs a dry day" is about the whole day, so no window waives it either.
+    if (rule.needsDry && snap.rainTodayIn > DRY_THRESHOLD_IN) {
+      hard.push(`needs a dry day, ${snap.rainTodayIn.toFixed(2)}in forecast`);
+    }
 
     const soft: string[] = [];
     if (rule.maxRainTodayIn !== undefined && snap.rainTodayIn > rule.maxRainTodayIn) {
@@ -206,6 +216,7 @@ export class WeatherService {
       const streakTomorrow = snap.rainTodayIn <= DRY_THRESHOLD_IN ? snap.dryDayStreak + 1 : 0;
       if (streakTomorrow < rule.dryDaysRequired) return false;
     }
+    if (rule.needsDry && t.rainSumIn > DRY_THRESHOLD_IN) return false;
     if (rule.maxRainTodayIn !== undefined && t.rainSumIn > rule.maxRainTodayIn) return false;
     if (rule.minTempF !== undefined && t.tempMaxF < rule.minTempF) return false;
     if (rule.maxTempF !== undefined && t.tempMaxF > rule.maxTempF) return false;

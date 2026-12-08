@@ -11,7 +11,9 @@ import { AuthRequest } from '../middleware/auth';
 import { AppError, asyncHandler } from '../middleware/errorHandler';
 import { GamificationService } from '../services/GamificationService';
 import { eddiesForReward } from '../utils/economy';
-import { addTask, questForOneOff } from '../services/tasks';
+import { addTask, goodToday, questForOneOff } from '../services/tasks';
+import { goodDaysFor } from '../services/forecast';
+import { WeatherService } from '../services/WeatherService';
 import { startOfLocalDay } from '../utils/dates';
 import { isHabitDueToday } from '../utils/habitDue';
 
@@ -26,8 +28,9 @@ const DIFFICULTY = z.enum(['easy', 'medium', 'hard']);
 
 // Outdoor weather gating (see WeatherService). `outdoor` is the switch;
 // the rest are optional thresholds evaluated against Open-Meteo.
-const WEATHER_RULE = z.object({
+export const WEATHER_RULE = z.object({
   outdoor:         z.literal(true),
+  needsDry:        z.boolean().optional(),
   dryDaysRequired: z.number().int().min(0).max(14).optional(),
   maxRainTodayIn:  z.number().min(0).max(4).optional(),
   minTempF:        z.number().min(-40).max(140).optional(),
@@ -116,12 +119,21 @@ router.get('/', asyncHandler(async (req: AuthRequest, res) => {
     })).map(c => c.habitId),
   );
 
+  // Weather tasks and outdoor chores: the days ahead that meet their rule
+  // ("Good days: Thu 10, Sat 12"). One cached outlook covers the whole list.
+  const ruled = habits.filter(h => WeatherService.parseRule(h.weatherRule));
+  const daysFor = ruled.length > 0 ? await goodDaysFor(prisma, req.user!.id) : null;
+
   res.json({
-    habits: habits.map(h => ({
-      ...serialize(h),
-      isCompletedToday: completedToday.has(h.id),
-      isDueToday: isHabitDueToday(h, today),
-    })),
+    habits: habits.map(h => {
+      const rule = daysFor && WeatherService.parseRule(h.weatherRule);
+      return {
+        ...serialize(h),
+        isCompletedToday: completedToday.has(h.id),
+        isDueToday: isHabitDueToday(h, today),
+        ...(rule ? { goodDays: daysFor!(rule) } : {}),
+      };
+    }),
   });
 }));
 
@@ -149,6 +161,7 @@ router.post('/', asyncHandler(async (req: AuthRequest, res) => {
   });
   if (!mod) throw new AppError('Module not found', 404);
   await assertProjectOwned(userId, data.projectId);
+  const good = data.cadence === 'once' ? await goodToday(userId, data.weatherRule) : false;
 
   const habit = await prisma.$transaction(async (tx) => {
     const habit = await tx.habit.create({ data: {
@@ -164,8 +177,9 @@ router.post('/', asyncHandler(async (req: AuthRequest, res) => {
       // A one-off with no explicit date is due NOW, not never: isHabitDueToday
       // returns false for a null-dueDate 'once', so without this default the
       // item would never surface as due or become a quest (mirrors /quick).
+      // A weather task is the exception: with no date it waits for good weather.
       dueDate: data.dueDate ? new Date(data.dueDate)
-        : data.cadence === 'once' ? startOfLocalDay() : null,
+        : data.cadence === 'once' && !data.weatherRule ? startOfLocalDay() : null,
       targetPerDay: data.targetPerDay,
       baseXp: data.baseXp,
       difficulty: data.difficulty,
@@ -174,7 +188,8 @@ router.post('/', asyncHandler(async (req: AuthRequest, res) => {
       weatherRule: data.weatherRule ? JSON.stringify(data.weatherRule) : null,
       projectId: data.projectId ?? null,
     } });
-    await questForOneOff(tx, habit); // a due one-off goes straight onto today's board
+    // a due one-off (or a weather task on a good day) goes straight onto today's board
+    await questForOneOff(tx, habit, { goodToday: good });
     return habit;
   });
   res.status(201).json({ habit: serialize(habit) });
@@ -227,6 +242,11 @@ router.put('/:id', asyncHandler(async (req: AuthRequest, res) => {
           : new Date(data.dueDate),
     },
   });
+  // A task given a weather rule or a new date may belong on today's board now.
+  if (habit.cadence === 'once' && (data.weatherRule !== undefined || data.dueDate !== undefined)) {
+    const good = await goodToday(habit.userId, WeatherService.parseRule(habit.weatherRule));
+    await prisma.$transaction(tx => questForOneOff(tx, habit, { goodToday: good }));
+  }
   res.json({ habit: serialize(habit) });
 }));
 

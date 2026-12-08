@@ -19,12 +19,12 @@
  */
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '../lib/api';
+import { api, OUTDOOR_PRESET } from '../lib/api';
 import type { Project, ProjectTask, Milestone, Habit, Module } from '../lib/api';
 import { Icon } from './Icon';
 import { ConfirmDialog } from './ConfirmDialog';
 import { AccentPicker } from './AccentPicker';
-import { HabitForm } from './RecurringList';
+import { HabitForm, GoodDaysLine } from './RecurringList';
 
 const STATUS_META: Record<Project['status'], { label: string; color: string }> = {
   active:   { label: 'ACTIVE',   color: 'var(--lime)' },
@@ -149,6 +149,7 @@ function ChoreRow({
             {once && <span className="ncx-stamp flat" style={{ fontSize: '0.5312rem', color: 'var(--text-faint)' }}>ONE-OFF</span>}
             {!once && chore.currentStreak > 0 && <span className="mono" style={{ fontSize: '0.5938rem', color: 'var(--amber)', display: 'inline-flex', alignItems: 'center', gap: 3 }}><Icon name="flame" size={10} />{chore.currentStreak}</span>}
             {chore.weatherRule?.outdoor && <Icon name="eye" size={11} style={{ color: 'var(--cyan)' }} />}
+            {once && chore.dueDate && <span className="mono" style={{ fontSize: '0.5938rem', color: 'var(--text-faint)' }}>DUE {new Date(chore.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }).toUpperCase()}</span>}
             {chore.estMinutes != null && <span className="mono" style={{ fontSize: '0.5938rem', color: 'var(--violet)', display: 'inline-flex', alignItems: 'center', gap: 3 }}><Icon name="clock" size={10} />{chore.estMinutes}m</span>}
             <span className="mono" style={{ fontSize: '0.5938rem', color: 'var(--lime)' }}>+{chore.baseXp}</span>
             {stale && <span className="mono" style={{ fontSize: '0.5938rem', color: 'var(--red)', display: 'inline-flex', alignItems: 'center', gap: 3 }}><Icon name="bell" size={10} />OVERDUE {overdue}D</span>}
@@ -158,6 +159,9 @@ function ChoreRow({
         <button onClick={onEdit} className="btn btn-ghost" style={{ padding: '4px 6px' }} aria-label={`Edit ${chore.title}`} title="Edit"><Icon name="edit" size={12} /></button>
         <button onClick={onDelete} className="btn btn-ghost" style={{ padding: '4px 6px' }} aria-label={`Delete ${chore.title}`} title="Delete"><Icon name="close" size={12} /></button>
       </div>
+      {!done && chore.goodDays && (
+        <div style={{ paddingLeft: 33 }}><GoodDaysLine goodDays={chore.goodDays} /></div>
+      )}
       {showSugg && stale && (
         <StaleHint>Rotation slipping — {overdue}d past its {CADENCE_LABEL[chore.cadence].toLowerCase()} cadence</StaleHint>
       )}
@@ -476,13 +480,15 @@ function TaskDefForm({ moduleId, onClose }: { moduleId: string; onClose: () => v
   const [estMinutes, setEstMinutes] = useState<number | ''>('');
   const [baseXp, setBaseXp] = useState<number>(10);
   const [projectId, setProjectId] = useState<string | null>(null);
+  // Outdoor: Brent's weather rule in one tap; the task then comes up on good days instead of today.
+  const [outdoor, setOutdoor] = useState(false);
   // Same key as the page's projects query — served from cache on this screen.
   const projectsQ = useQuery({ queryKey: ['projects'], queryFn: () => api.get<{ projects: Project[] }>('/api/projects').then(r => r.projects) });
   const create = useMutation({
     mutationFn: () => api.post('/api/habits', {
       moduleId, kind: 'chore', title: title.trim(), cadence: 'once',
       difficulty: 'easy', baseXp, estMinutes: estMinutes === '' ? null : estMinutes,
-      projectId,
+      projectId, weatherRule: outdoor ? OUTDOOR_PRESET : null,
     }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['habits', 'chore'] }); onClose(); },
   });
@@ -505,6 +511,11 @@ function TaskDefForm({ moduleId, onClose }: { moduleId: string; onClose: () => v
             <option value="">Uncategorized</option>
             {(projectsQ.data ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
+        </label>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', paddingBottom: 8 }}
+          title="Comes up on a dry day after 2 dry days, highs 60-75 °F (edit it afterwards to change the rule)">
+          <input type="checkbox" checked={outdoor} onChange={e => setOutdoor(e.target.checked)} style={{ accentColor: 'var(--cyan)', width: 16, height: 16 }} />
+          <span style={{ fontSize: '0.8125rem', color: 'var(--text)' }}>☀ Outdoor (waits for good weather)</span>
         </label>
       </div>
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>

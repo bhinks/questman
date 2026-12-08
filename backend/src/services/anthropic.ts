@@ -54,6 +54,10 @@ export interface QuestCandidate {
   carryOver?: boolean;
   /** A one-off task the user wrote down: always makes the board once it's due. */
   oneOff?: boolean;
+  /** A weather task on one of its good days (shows a weather badge on Today). */
+  goodDay?: boolean;
+  /** Pays out but doesn't count toward the day's full clear (weather tasks). */
+  adhoc?: boolean;
 }
 
 /**

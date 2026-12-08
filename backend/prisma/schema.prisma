@@ -181,6 +181,7 @@ model UserSettings {
   //     indexed so the token alone resolves the owning user.
   weatherLat         Float?
   weatherLon         Float?
+  weatherPlace       String?   // the place the lat/lon were looked up from ("Dayton, Ohio"); display only
   calendarIcsUrls    String?   // comma-separated ICS URLs
   healthPullUrl      String?
   healthPullToken    String?
@@ -305,8 +306,11 @@ model Habit {
 
   // Optional outdoor / weather gating, evaluated by WeatherService +
   // QuestEngine. US units. JSON shape:
-  //   { outdoor: true, dryDaysRequired?: 2, maxRainTodayIn?: 0.1,
+  //   { outdoor: true, needsDry?: true, dryDaysRequired?: 2, maxRainTodayIn?: 0.1,
   //     minTempF?: 40, maxTempF?: 95, maxWindMph?: 20 }
+  // A one-off (cadence "once") with a rule is a weather TASK: it comes up on
+  // the days its rule meets in the two-week outlook, its dueDate (optional)
+  // is the backstop.
   // When weather data is unavailable (no HUB_LAT/HUB_LON set, API
   // down), the gate degrades to interval-only.
   weatherRule     String?

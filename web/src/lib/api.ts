@@ -309,7 +309,7 @@ export interface Quest {
   progress: number;
   isAiThemed: boolean;
   adhoc: boolean;
-  meta: { emoji?: string; flavor?: string; bestWindow?: string; gift?: { fromId: string; fromName: string } } | null;
+  meta: { emoji?: string; flavor?: string; bestWindow?: string; goodDay?: boolean; gift?: { fromId: string; fromName: string } } | null;
   module: { key: string; name: string; color: string | null; icon: string | null };
   // Planner / check-in fields (roadmap §5).
   estMinutes: number | null;
@@ -336,7 +336,7 @@ export interface PlanQuest {
   currentCount: number;
   source: string;
   module: { key: string; name: string; color: string | null; icon: string | null };
-  meta: { emoji?: string; flavor?: string; bestWindow?: string; gift?: { fromId: string; fromName: string } } | null;
+  meta: { emoji?: string; flavor?: string; bestWindow?: string; goodDay?: boolean; gift?: { fromId: string; fromName: string } } | null;
   inPlan: boolean;
   /** Outdoor quest that passes its weather rule today but not tomorrow. */
   lastClearDay?: boolean;
@@ -503,12 +503,25 @@ export interface Npc {
 /** Outdoor weather gating stored on a Habit. `outdoor` is the switch. */
 export interface WeatherRule {
   outdoor: true;
-  dryDaysRequired?: number;
+  needsDry?: boolean;          // no rain or snow that day
+  dryDaysRequired?: number;    // dry days before it
   maxRainTodayIn?: number;
   minTempF?: number;
   maxTempF?: number;
   maxWindMph?: number;
 }
+
+/** Brent's rule for winter yard work, in one tap: a dry day, 2 dry days before, highs 60-75 °F. */
+export const OUTDOOR_PRESET: WeatherRule = {
+  outdoor: true, needsDry: true, dryDaysRequired: 2, minTempF: 60, maxTempF: 75,
+};
+
+/** The next two weeks' days ("YYYY-MM-DD") that meet a task's weather rule. */
+export type GoodDays =
+  | { status: 'no-location' }
+  | { status: 'unavailable' }
+  | { status: 'ok'; days: string[] };
+
 export interface TodayResponse {
   questDate: string;
   generated: boolean;
@@ -543,6 +556,8 @@ export interface Habit {
   lastCompletedOn: string | null;
   isCompletedToday: boolean;
   isDueToday: boolean;
+  /** Only on habits with a weather rule. */
+  goodDays?: GoodDays;
   // "Operations": attached project (null = Uncategorized).
   projectId: string | null;
 }
@@ -695,6 +710,7 @@ export interface RrSettings {
 export interface IntegrationSettings {
   weatherLat: number | null;     // -90..90 (both lat+lon needed to be "configured")
   weatherLon: number | null;     // -180..180
+  weatherPlace: string | null;   // the town/ZIP they were looked up from (PUT a name to look one up)
   calendarIcsUrls: string | null; // comma-separated private ICS feed URLs
   healthPullUrl: string | null;   // the phone's local Health Connect server URL
   healthPullToken: string | null; // optional bearer for that local server

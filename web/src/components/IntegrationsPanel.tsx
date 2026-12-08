@@ -4,8 +4,10 @@
  * These three integrations used to be GLOBAL server env values mapped to a
  * single hub user; they are now PER-USER (UserSettings) and editable here:
  *
- *   - LOCATION: latitude/longitude that feed the weather card + outdoor-quest
- *     gating. Both must be set to be "configured"; blank = no weather.
+ *   - LOCATION: a town or ZIP (the SERVER looks it up; the browser never calls
+ *     a weather service) or raw latitude/longitude, feeding the weather card,
+ *     outdoor-quest gating and weather tasks' good days. Both must be set to be
+ *     "configured"; blank = no weather.
  *   - CALENDAR: private ICS feed URLs (comma- or newline-separated) for the
  *     Today agenda + day-planner busy time.
  *   - STEAM: the member's own Steam64 ID plus an optional personal Web API key
@@ -60,7 +62,7 @@ const INPUT: CSSProperties = {
 
 /** The subset of fields editable here (ingestToken/ingestUrl are read-only). */
 type IntegrationPatch = Partial<Pick<AppSettings,
-  'weatherLat' | 'weatherLon' | 'calendarIcsUrls' | 'healthPullUrl' |
+  'weatherLat' | 'weatherLon' | 'weatherPlace' | 'calendarIcsUrls' | 'healthPullUrl' |
   'healthPullToken' | 'healthPullMinutes' | 'healthBackfillDays' | 'steamId'>> & { steamApiKey?: string | null };
 
 /** Input-friendly working copy (strings so a half-typed field never fights a
@@ -180,25 +182,20 @@ export function IntegrationsPanel() {
     }, () => setLocMsg('LOCATION BLOCKED · TYPE IT IN INSTEAD'), { timeout: 10000, maximumAge: 600000 });
   };
 
-  /** Look a town up by name (Open-Meteo's free geocoder, the same people as the forecast). */
-  const findTown = async () => {
+  /** Look a town or ZIP up on the server, which stores the place and its coordinates. */
+  const findTown = () => {
     const name = town.trim();
     if (!name) return;
     setLocMsg('LOOKING…');
-    try {
-      // "Portland, Oregon": search the town, then prefer the match whose region fits the rest
-      const [city, ...rest] = name.split(',').map(p => p.trim().toLowerCase());
-      const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=10&name=${encodeURIComponent(city)}`);
-      const hits = ((await r.json()).results ?? []) as Array<{ name: string; admin1?: string; country?: string; country_code?: string; latitude: number; longitude: number }>;
-      const want = rest.filter(Boolean);
-      const hit = hits.find(h => want.every(w => [h.admin1, h.country, h.country_code].some(x => x?.toLowerCase().startsWith(w)))) ?? null;
-      if (!hit) { setLocMsg(hits.length ? 'NOT FOUND THERE · TRY THE FULL STATE OR COUNTRY NAME' : 'NO TOWN BY THAT NAME'); return; }
-      const lat = Math.round(hit.latitude * 100) / 100;
-      const lon = Math.round(hit.longitude * 100) / 100;
-      tune({ weatherLat: String(lat), weatherLon: String(lon) });
-      persist({ weatherLat: lat, weatherLon: lon });
-      setLocMsg(`SET TO ${[hit.name, hit.admin1, hit.country].filter(Boolean).join(', ').toUpperCase()}`);
-    } catch { setLocMsg('LOOKUP FAILED · TYPE THE NUMBERS IN INSTEAD'); }
+    save.mutate({ weatherPlace: name }, {
+      onSuccess: r => {
+        const next = (r as SettingsResponse).settings;
+        tune({ weatherLat: next.weatherLat != null ? String(next.weatherLat) : '', weatherLon: next.weatherLon != null ? String(next.weatherLon) : '' });
+        setTown('');
+        setLocMsg(`SET TO ${(next.weatherPlace ?? name).toUpperCase()}`);
+      },
+      onError: e => setLocMsg((e instanceof Error ? e.message : 'LOOKUP FAILED').toUpperCase()),
+    });
   };
 
   const commitSteamId = () => {
@@ -245,19 +242,19 @@ export function IntegrationsPanel() {
       <div style={{ padding: '12px 18px 6px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, borderTop: '1px solid var(--line)' }}>
         <span style={SECTION_HEADER}>LOCATION</span>
         <span className="ncx-serial" style={{ color: locConfigured ? 'var(--cyan)' : 'var(--text-ghost)' }}>
-          {locConfigured ? 'WEATHER LIVE' : 'NO COORDS'}
+          {locConfigured ? `WEATHER LIVE${s.weatherPlace ? ` · ${s.weatherPlace.toUpperCase()}` : ''}` : 'NO LOCATION · WEATHER TASKS WAIT'}
         </span>
       </div>
       <div style={ROW}>
         <div style={ROW_LABEL}>
-          <div style={SECTION_HEADER}>TOWN</div>
-          <div className="ncx-serial" style={ROW_HINT}>E.G. PORTLAND, OREGON · FILLS IN THE NUMBERS BELOW</div>
+          <div style={SECTION_HEADER}>TOWN OR ZIP</div>
+          <div className="ncx-serial" style={ROW_HINT}>E.G. PORTLAND, OREGON OR 45202 · FILLS IN THE NUMBERS BELOW</div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <input
-            aria-label="Town"
+            aria-label="Town or ZIP"
             value={town}
-            placeholder="Town, state or country"
+            placeholder={s.weatherPlace ?? 'Town, state or ZIP'}
             style={{ ...INPUT, width: 190 }}
             onChange={e => setTown(e.target.value)}
             onKeyUp={e => e.key === 'Enter' && findTown()}

@@ -118,9 +118,18 @@ one-off (8/15/25 XP, set by the server). Up to 10 a day per sender.
 
 ### Weather-aware chores (optional, keyless)
 
-Set your location in Settings (or `HUB_LAT` / `HUB_LON` for the first user). Uses
-[Open-Meteo](https://open-meteo.com) — no key. Outdoor chores then only generate
+Set your location in Settings: a town or ZIP, looked up by the server (or
+`HUB_LAT` / `HUB_LON` for the first user). Uses [Open-Meteo](https://open-meteo.com),
+no key, and only the server talks to it. Outdoor chores then only generate
 quests when their weather rule passes, and the planner picks the best window.
+
+**Weather tasks.** Give a one-off task a weather condition (dry that day, dry
+days before, a range for the day's high; the ☀ Outdoor preset is a dry day after
+2 dry days, highs 60-75 °F) and it needs no date: it lists its good days in the
+next two weeks ("Good days: Thu 10, Sat 12") and comes up on Today, badged, on
+each of them. A due date, if it has one, is the backstop. The two-week outlook
+is cached per place for 6 hours. With no location set, weather tasks wait and
+say so. The task API takes `"outdoor": true` or a `"weather"` condition.
 
 ### Calendar (optional)
 

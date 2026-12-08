@@ -21,6 +21,7 @@ import { prisma } from '../server';
 import { AuthRequest } from '../middleware/auth';
 import { AppError, asyncHandler } from '../middleware/errorHandler';
 import { findSteamId } from '../utils/steamProfile';
+import { geocodePlace } from '../services/forecast';
 import { config } from '../config';
 import { NOVAVERSE } from '../edition';
 import { AI_DEFAULTS, tokensUsedToday } from '../services/llm';
@@ -72,6 +73,9 @@ const updateSchema = z.object({
   // (formerly global env values; now owned per account, no global fallback)
   weatherLat: z.number().min(-90).max(90).nullable().optional(),
   weatherLon: z.number().min(-180).max(180).nullable().optional(),
+  // A town or ZIP: the server looks it up (Open-Meteo's geocoder) and stores
+  // its coordinates and name. null clears the location.
+  weatherPlace: z.string().trim().min(2).max(120).nullable().optional(),
   calendarIcsUrls: z.string().max(4000).nullable().optional(),
   healthPullUrl: z.string().url().max(500).nullable().optional(),
   healthPullToken: z.string().max(500).nullable().optional(),
@@ -95,7 +99,7 @@ const SETTINGS_SELECT = {
   ollamaUrl: true, ollamaModel: true, aiDailyTokenCap: true,
   aiTokensUsed: true, aiTokensUsedOn: true,
   rrBudgetByDay: true, rrOverrunAntiGoalId: true,
-  weatherLat: true, weatherLon: true, calendarIcsUrls: true,
+  weatherLat: true, weatherLon: true, weatherPlace: true, calendarIcsUrls: true,
   healthPullUrl: true, healthPullToken: true, healthPullMinutes: true,
   healthBackfillDays: true, ingestToken: true,
   steamId: true, steamApiKey: true,
@@ -110,7 +114,7 @@ type SettingsRow = {
   ollamaUrl: string; ollamaModel: string; aiDailyTokenCap: number;
   aiTokensUsed: number; aiTokensUsedOn: Date | null;
   rrBudgetByDay: string; rrOverrunAntiGoalId: string | null;
-  weatherLat: number | null; weatherLon: number | null; calendarIcsUrls: string | null;
+  weatherLat: number | null; weatherLon: number | null; weatherPlace: string | null; calendarIcsUrls: string | null;
   healthPullUrl: string | null; healthPullToken: string | null; healthPullMinutes: number;
   healthBackfillDays: number; ingestToken: string | null;
   steamId: string | null; steamApiKey: string | null;
@@ -137,6 +141,7 @@ function project(s: SettingsRow | null) {
     rrOverrunAntiGoalId: null as string | null,
     weatherLat: null as number | null,
     weatherLon: null as number | null,
+    weatherPlace: null as string | null,
     calendarIcsUrls: null as string | null,
     healthPullUrl: null as string | null,
     healthPullToken: null as string | null,
@@ -241,6 +246,17 @@ router.put('/', asyncHandler(async (req: AuthRequest, res) => {
     });
     if (!id) throw new AppError('No Steam profile by that name. Paste your profile address, or your 17-digit Steam ID.', 400);
     data.steamId = id;
+  }
+  if (data.weatherPlace) {
+    const place = await geocodePlace(data.weatherPlace).catch(() => {
+      throw new AppError("Couldn't reach the weather service to look that up. Try again in a minute.", 502);
+    });
+    if (!place) throw new AppError('No place by that name. Try a ZIP code, or a town with its state.', 400);
+    Object.assign(data, { weatherPlace: place.name, weatherLat: place.lat, weatherLon: place.lon });
+  } else if (data.weatherPlace === null) {
+    Object.assign(data, { weatherLat: null, weatherLon: null });
+  } else if (data.weatherLat !== undefined || data.weatherLon !== undefined) {
+    data.weatherPlace = null; // typed or browser coordinates: the old place name no longer fits
   }
   const settings = await prisma.userSettings.upsert({
     where: { userId: req.user!.id },

@@ -511,7 +511,12 @@ export function TodayView({ onJackIn, onNavigate }: { onJackIn: (seed: FocusSeed
                         LAST CLEAR DAY
                       </span>
                     )}
-                    {!lastClearIds.has(priority.id) && niceDayIds.has(priority.id) && (
+                    {!lastClearIds.has(priority.id) && priority.meta?.goodDay && (
+                      <span className="ncx-stamp flat" style={{ color: 'var(--cyan)' }} title="Today's weather fits this task">
+                        ☀ GOOD WEATHER DAY
+                      </span>
+                    )}
+                    {!lastClearIds.has(priority.id) && !priority.meta?.goodDay && niceDayIds.has(priority.id) && (
                       <span className="ncx-stamp flat" style={{ color: 'var(--lime)' }} title="It's a nice day out — don't waste it">
                         ☀ NICE DAY
                       </span>
@@ -615,7 +620,7 @@ export function TodayView({ onJackIn, onNavigate }: { onJackIn: (seed: FocusSeed
                   skipTokens={player.skipTokens}
                   rerollTokens={player.rerollTokens}
                   tickBoost={tickBoost[q.id] ?? 0}
-                  weatherTag={lastClearIds.has(q.id) ? 'last-clear' : niceDayIds.has(q.id) ? 'nice-day' : null}
+                  weatherTag={lastClearIds.has(q.id) ? 'last-clear' : q.meta?.goodDay ? 'good-day' : niceDayIds.has(q.id) ? 'nice-day' : null}
                   onNavigate={onNavigate}
                   onComplete={id => completeQuest.mutate(id)}
                   onProgress={queueProgress}
@@ -820,7 +825,8 @@ function LedgerRow({
   skipTokens: number;
   rerollTokens: number;
   tickBoost: number;
-  weatherTag: 'last-clear' | 'nice-day' | null;
+  /** last-clear: tomorrow's weather blocks it; good-day: a weather task on a day that meets its rule. */
+  weatherTag: 'last-clear' | 'good-day' | 'nice-day' | null;
   onNavigate: (tab: string) => void;
   onComplete: (id: string) => void;
   onProgress: (id: string) => void;
@@ -879,8 +885,9 @@ function LedgerRow({
             </span>
           )}
           {!done && !skipped && weatherTag && (
-            <span className="mono" style={{ flex: 'none', fontSize: '0.5938rem', letterSpacing: '0.14em', color: weatherTag === 'last-clear' ? 'var(--amber)' : 'var(--lime)' }}>
-              {weatherTag === 'last-clear' ? 'LAST CLEAR DAY' : '☀ NICE DAY'}
+            <span className="mono" style={{ flex: 'none', fontSize: '0.5938rem', letterSpacing: '0.14em', color: weatherTag === 'last-clear' ? 'var(--amber)' : weatherTag === 'good-day' ? 'var(--cyan)' : 'var(--lime)' }}
+              title={weatherTag === 'good-day' ? "Today's weather fits this task" : undefined}>
+              {weatherTag === 'last-clear' ? 'LAST CLEAR DAY' : weatherTag === 'good-day' ? '☀ GOOD WEATHER DAY' : '☀ NICE DAY'}
             </span>
           )}
         </div>

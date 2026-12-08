@@ -27,6 +27,7 @@ import { AppError } from '../middleware/errorHandler';
 import { GamificationService } from './GamificationService';
 import { generateThemedQuests, QuestCandidate, ThemedQuest } from './anthropic';
 import { WeatherService, WeatherSnapshot } from './WeatherService';
+import { goodDaysFor, isGoodToday } from './forecast';
 // Intelligence layer (phase 6): the Handler narrates the day + the weekly
 // debrief; insights surface honest cross-domain patterns. All best-effort.
 import { buildDailyDigest, buildWeeklyDigest } from './digest';
@@ -241,7 +242,8 @@ export class QuestEngine {
               userId,
               moduleId: await this.moduleIdFor(tx, userId, candidate.moduleKey),
               questDate: today,
-              title: theme?.title ?? this.fallbackTitle(candidate),
+              // An ad-hoc quest (a weather task) shows its title, so it keeps the task's own name.
+              title: candidate.adhoc ? candidate.baseTitle : theme?.title ?? this.fallbackTitle(candidate),
               description: theme?.description ?? candidate.baseTitle,
               difficulty: candidate.difficulty,
               xpReward: candidate.xpReward,
@@ -260,6 +262,7 @@ export class QuestEngine {
               currentCount: 0,
               carryOver: candidate.carryOver ?? false,
               mustDo: candidate.mustDo ?? false,
+              adhoc: candidate.adhoc ?? false,
               originDate: today,
             },
           });
@@ -723,6 +726,9 @@ export class QuestEngine {
       });
       snapshot = await this.weather.getSnapshot(loc?.weatherLat ?? null, loc?.weatherLon ?? null);
     }
+    // Weather TASKS (one-offs with a rule) follow the two-week outlook instead.
+    const anyWeatherTask = habits.some(h => h.cadence === 'once' && WeatherService.parseRule(h.weatherRule) !== null);
+    const goodDaysOf = anyWeatherTask ? await goodDaysFor(this.prisma, userId) : null;
 
     for (const h of habits) {
       if (completedToday.has(h.id)) continue;
@@ -737,8 +743,21 @@ export class QuestEngine {
       // like "needs a dry day" could go weeks without ever firing.
       let bestWindow: string | undefined;
       let niceDay = false;
+      let goodDay = false;
+      let weatherTask = false;
       const rule = WeatherService.parseRule(h.weatherRule);
-      if (rule) {
+      if (rule && h.cadence === 'once' && goodDaysOf) {
+        // A weather task comes up on a day its rule is met (from the outlook),
+        // or once its due date arrives, whatever the weather: the backstop.
+        if (h.lastCompletedOn) continue;
+        goodDay = isGoodToday(goodDaysOf(rule));
+        if (!goodDay && !isHabitDueToday(h as any, date)) continue;
+        weatherTask = true;
+        if (goodDay) {
+          bestWindow = this.weather.evaluate(rule, snapshot).bestWindow;
+          niceDay = WeatherService.isNiceDay(snapshot);
+        }
+      } else if (rule) {
         const verdict = this.weather.evaluate(rule, snapshot);
         if (!verdict.ok) continue;
         const dueByCalendar = isHabitDueToday(h as any, date);
@@ -767,13 +786,18 @@ export class QuestEngine {
         context,
         bestWindow,
         niceDay: niceDay || undefined,
+        goodDay: goodDay || undefined,
         // Planner attributes: time estimate + per-day target as a check-in
         // counter. Chores are punt-able (carry over); daily habits aren't
         // (a missed day is a missed day).
         estMinutes: h.estMinutes ?? undefined,
         targetCount: h.targetPerDay > 1 ? h.targetPerDay : undefined,
-        carryOver: h.kind === 'chore',
+        // A weather task on a good day that isn't done waits for the next
+        // good day rather than carrying over; once due it carries like any task.
+        carryOver: h.kind === 'chore' && !(weatherTask && !isHabitDueToday(h as any, date)),
         oneOff: h.cadence === 'once',
+        // Weather tasks are extra chances, not part of the day's clear.
+        adhoc: weatherTask || undefined,
       });
     }
 
@@ -916,6 +940,7 @@ export class QuestEngine {
       if (flavor) meta.flavor = flavor;
     }
     if (candidate.bestWindow) meta.bestWindow = candidate.bestWindow;
+    if (candidate.goodDay) meta.goodDay = true;
     return Object.keys(meta).length > 0 ? JSON.stringify(meta) : null;
   }
 

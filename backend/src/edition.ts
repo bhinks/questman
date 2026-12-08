@@ -30,7 +30,7 @@ const CLOSED_ROUTES = [/^\/api\/settings\/./, /^\/api\/steam\/games\/[^/]+\/add-
 
 /** The /api/settings fields a member may write. */
 export const SETTINGS_KEYS: readonly string[] = [
-  'displayCut', 'displayChroma', 'displayCrt', 'weatherLat', 'weatherLon', 'steamId', 'steamApiKey',
+  'displayCut', 'displayChroma', 'displayCrt', 'weatherLat', 'weatherLon', 'weatherPlace', 'steamId', 'steamApiKey',
   'aiEnabled', 'handlerEnabled', 'aiAccessHealth', 'aiAccessSocial',
 ];
 
