@@ -22,7 +22,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import type { MetricDef } from '../lib/api';
 import { Icon } from './Icon';
-import { metaFor } from '../lib/vitalsMeta';
+import { metaFor, showMetric } from '../lib/vitalsMeta';
 import type { MetricMeta, MetricSource } from '../lib/vitalsMeta';
 import { TrendChart, BpChart } from './VitalsCharts';
 import type { SeriesPoint, ChartStyle } from './VitalsCharts';
@@ -127,7 +127,7 @@ export function useVitalsReadout() {
     });
   }, [logQ.data]);
 
-  const defs = useMemo(() => defsQ.data ?? [], [defsQ.data]);
+  const defs = useMemo(() => (defsQ.data ?? []).filter(d => showMetric(d.key)), [defsQ.data]);
   const enabled = useMemo(() => defs.filter(d => d.enabled), [defs]);
 
   const submit = useMutation({

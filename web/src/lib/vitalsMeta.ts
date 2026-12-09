@@ -15,7 +15,15 @@
  * defaults so the page still renders every enabled metric.
  */
 
+import { NOVAVERSE } from './edition';
+
 export type MetricSource = 'phone' | 'scale' | 'manual';
+
+/** Streams only the phone uplink can fill. Novaverse has no uplink (members can't store a health
+ *  pull URL there: backend/src/edition.ts), so that edition hides them; weight, BP and sleep hours
+ *  stay as hand-logged vitals (Brent 2026-12-09). */
+export const UPLINK_ONLY: ReadonlySet<string> = new Set(['steps', 'restingHr', 'sleepStart']);
+export const showMetric = (key: string): boolean => !NOVAVERSE || !UPLINK_ONLY.has(key);
 
 export interface MetricMeta {
   color: string;
@@ -52,6 +60,7 @@ const FALLBACK_PALETTE = [
 ];
 
 export function metaFor(key: string, idx = 0): MetricMeta {
+  if (NOVAVERSE && META[key]) return { ...META[key], source: 'manual' }; // no uplink there
   return META[key] ?? {
     color: FALLBACK_PALETTE[idx % FALLBACK_PALETTE.length],
     icon: 'trend',

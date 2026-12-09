@@ -28,6 +28,7 @@ import { uid } from '../lib/uid';
 import { Icon } from './Icon';
 import { ConfirmDialog } from './ConfirmDialog';
 import { metaFor } from '../lib/vitalsMeta';
+import { NOVAVERSE } from '../lib/edition';
 import {
   useVitalsReadout, UplinkModule, MetricTile, BpTile,
   MetricTrendCard, BpTrendCard, TrainingTrendCard, ConfigPanel,
@@ -163,7 +164,7 @@ export function HealthView() {
             <Icon name="edit" size={13} /> {configuring ? 'DONE' : 'CONFIGURE'}
           </button>
         </div>
-        <UplinkModule />
+        {!NOVAVERSE && <UplinkModule />}
       </div>
 
       {configuring ? (
@@ -214,7 +215,7 @@ export function HealthView() {
               {v.hasBp && <BpTrendCard key="bp" sysDef={v.bpSysDef!} diaDef={v.bpDiaDef!} days={days} />}
               {/* Fixed 10-night window by design (bedtime alignment is a
                   short read); hides itself until bedtimes have synced. */}
-              <SleepScheduleCard key="sleep-schedule" />
+              {!NOVAVERSE && <SleepScheduleCard key="sleep-schedule" />}
               <TrainingTrendCard key="training" days={days} />
               {v.metricDefs.map((def, i) => (
                 <MetricTrendCard key={def.key} def={def} meta={metaFor(def.key, i)} days={days} />
@@ -246,7 +247,7 @@ function VitalsReadout({ v }: { v: ReturnType<typeof useVitalsReadout> }) {
         <span className="mono" style={{ fontSize: '0.625rem', letterSpacing: '0.26em', color: 'var(--text-dim)', textTransform: 'uppercase' }}>TODAY&rsquo;S READOUT</span>
         {logQ.data && <span className="ncx-serial">LOG {format(new Date(logQ.data.date), 'yyyy.MM.dd')}</span>}
         <span className="mono" style={{ marginLeft: 'auto', fontSize: '0.5938rem', letterSpacing: '0.14em', color: 'var(--text-faint)' }}>
-          UPLINK PREFILLED · EDIT ANYTIME
+          {NOVAVERSE ? 'EDIT ANYTIME' : 'UPLINK PREFILLED · EDIT ANYTIME'}
         </span>
       </div>
 
