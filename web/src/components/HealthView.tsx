@@ -278,6 +278,17 @@ function VitalsReadout({ v }: { v: ReturnType<typeof useVitalsReadout> }) {
                 logged={v.isFilled(def.key)}
               />
             ))}
+            {/* whole-day totals typed in the morning after (YESTERDAY_KEYS) */}
+            {v.yesterdayDefs.map((def, i) => (
+              <MetricTile
+                key={`y:${def.key}`}
+                def={{ ...def, label: `${def.label} · yesterday` }}
+                meta={metaFor(def.key, v.metricDefs.length + i)}
+                value={v.draft[`y:${def.key}`] ?? ''}
+                onChange={val => v.setVal(`y:${def.key}`, val)}
+                logged={v.isFilled(`y:${def.key}`)}
+              />
+            ))}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <button type="submit" className="btn btn-primary" disabled={v.submit.isPending || !canSubmit}>

@@ -22,7 +22,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import type { MetricDef } from '../lib/api';
 import { Icon } from './Icon';
-import { metaFor, showMetric } from '../lib/vitalsMeta';
+import { metaFor, showMetric, YESTERDAY_KEYS } from '../lib/vitalsMeta';
 import type { MetricMeta, MetricSource } from '../lib/vitalsMeta';
 import { TrendChart, BpChart } from './VitalsCharts';
 import type { SeriesPoint, ChartStyle } from './VitalsCharts';
@@ -106,6 +106,27 @@ export function useVitalsReadout() {
     queryKey: ['metrics', 'today'],
     queryFn: () => api.get<DayLog>('/api/metrics'),
   });
+  // Yesterday's log, for the YESTERDAY_KEYS slots (draft keys 'y:<key>'). Noon, so the server's
+  // own local midnight lands on the same calendar day whatever its time zone.
+  const yNoon = useMemo(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1, 12).toISOString(); }, []);
+  const yLogQ = useQuery({
+    queryKey: ['metrics', 'yesterday', yNoon],
+    queryFn: () => api.get<DayLog>(`/api/metrics?date=${encodeURIComponent(yNoon)}`),
+    enabled: YESTERDAY_KEYS.size > 0,
+  });
+  useEffect(() => {
+    if (!yLogQ.data) return;
+    setDraft(prev => {
+      const next = { ...prev };
+      for (const k of YESTERDAY_KEYS) {
+        const yk = `y:${k}`;
+        if (dirtyRef.current.has(yk)) continue;
+        const v = yLogQ.data!.values[k];
+        if (v !== undefined) next[yk] = String(v); else delete next[yk];
+      }
+      return next;
+    });
+  }, [yLogQ.data]);
 
   // Prefill the draft from today's persisted values whenever they load (this
   // includes any readings the phone uplink already synced for today) — but
@@ -123,6 +144,8 @@ export function useVitalsReadout() {
       for (const k of dirtyRef.current) {
         if (!(k in next) && prev[k] !== undefined) next[k] = prev[k];
       }
+      // The yesterday slots come from their own query: keep them as they are.
+      for (const [k, v] of Object.entries(prev)) if (k.startsWith('y:') && !(k in next)) next[k] = v;
       return next;
     });
   }, [logQ.data]);
@@ -131,10 +154,22 @@ export function useVitalsReadout() {
   const enabled = useMemo(() => defs.filter(d => d.enabled), [defs]);
 
   const submit = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const values: Record<string, number | null> = {};
       const prevValues = logQ.data?.values ?? {};
+      // Yesterday's slots go to yesterday's log first (only the ones touched).
+      const yValues: Record<string, number | null> = {};
+      for (const yk of dirtyRef.current) {
+        if (!yk.startsWith('y:')) continue;
+        const k = yk.slice(2), raw = draft[yk];
+        if (raw === '' || raw == null) { if (k in (yLogQ.data?.values ?? {})) yValues[k] = null; continue; }
+        const num = Number(raw);
+        if (!Number.isNaN(num)) yValues[k] = num;
+      }
+      const yRes = Object.keys(yValues).length
+        ? await api.put<SubmitResponse>('/api/metrics', { date: yNoon, values: yValues }) : null;
       for (const [k, raw] of Object.entries(draft)) {
+        if (k.startsWith('y:')) continue;
         if (raw === '' || raw == null) {
           // A cleared field that was previously logged → send an explicit null
           // so the server deletes the row (un-log) instead of keeping the old
@@ -145,6 +180,8 @@ export function useVitalsReadout() {
         const num = Number(raw);
         if (!Number.isNaN(num)) values[k] = num;
       }
+      // Only yesterday touched: don't send an empty today (that would clear today's check-in quest).
+      if (yRes && !Object.keys(values).length) return { ...yRes, questAutoCompleted: null };
       return api.put<SubmitResponse>('/api/metrics', { values });
     },
     onSuccess: () => {
@@ -167,7 +204,11 @@ export function useVitalsReadout() {
   const bpSysDef = enabled.find(d => d.key === 'bpSys');
   const bpDiaDef = enabled.find(d => d.key === 'bpDia');
   const hasBp = !!(bpSysDef && bpDiaDef);
-  const metricDefs = enabled.filter(d => !(hasBp && (d.key === 'bpSys' || d.key === 'bpDia')));
+  const metricDefs = enabled.filter(d => !(hasBp && (d.key === 'bpSys' || d.key === 'bpDia')) && !YESTERDAY_KEYS.has(d.key));
+  const yesterdayDefs = enabled.filter(d => YESTERDAY_KEYS.has(d.key));
+  // A touched yesterday slot is something to submit even when today's log is empty.
+  const yesterdayDirty = yesterdayDefs.some(d => dirtyRef.current.has(`y:${d.key}`)
+    && (draft[`y:${d.key}`] ?? '') !== (yLogQ.data?.values[d.key] !== undefined ? String(yLogQ.data.values[d.key]) : ''));
 
   const isFilled = (k: string) => draft[k] !== '' && draft[k] != null;
   const loggedCount = metricDefs.filter(d => isFilled(d.key)).length
@@ -178,11 +219,11 @@ export function useVitalsReadout() {
   // sends null and the server deletes the row), so SUBMIT must stay enabled
   // for it even when nothing else is filled.
   const hasClears = Object.entries(draft).some(
-    ([k, raw]) => (raw === '' || raw == null) && (logQ.data?.values ?? {})[k] !== undefined,
-  );
+    ([k, raw]) => !k.startsWith('y:') && (raw === '' || raw == null) && (logQ.data?.values ?? {})[k] !== undefined,
+  ) || yesterdayDirty;
 
   return {
-    defsQ, logQ, defs, enabled, metricDefs, bpSysDef, bpDiaDef, hasBp,
+    defsQ, logQ, defs, enabled, metricDefs, yesterdayDefs, bpSysDef, bpDiaDef, hasBp,
     draft, setVal, isFilled, loggedCount, totalCount, submitted, submit, hasClears,
   };
 }

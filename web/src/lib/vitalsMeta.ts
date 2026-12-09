@@ -22,7 +22,11 @@ export type MetricSource = 'phone' | 'scale' | 'manual';
 /** Streams only the phone uplink can fill. Novaverse has no uplink (members can't store a health
  *  pull URL there: backend/src/edition.ts), so that edition hides them; weight, BP and sleep hours
  *  stay as hand-logged vitals (Brent 2026-12-09). */
-export const UPLINK_ONLY: ReadonlySet<string> = new Set(['steps', 'restingHr', 'sleepStart']);
+export const UPLINK_ONLY: ReadonlySet<string> = new Set(['restingHr', 'sleepStart']);
+
+/** Streams typed in for YESTERDAY in today's readout, so the day's total is whole (steps off a
+ *  watch, Brent 2026-12-09). Novaverse only: the local edition's uplink fills them itself. */
+export const YESTERDAY_KEYS: ReadonlySet<string> = new Set(NOVAVERSE ? ['steps'] : []);
 export const showMetric = (key: string): boolean => !NOVAVERSE || !UPLINK_ONLY.has(key);
 
 export interface MetricMeta {
