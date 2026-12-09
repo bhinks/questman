@@ -11,12 +11,20 @@
  *   `outdoor: true` is the Outdoor preset (a dry day, 2 dry days before, highs 60-75 °F); `weather`
  *   sets the condition itself (and wins over the preset where both say something). A weather task
  *   with no `due` has no date: it comes up on its good days. With a `due`, that date is a backstop.
+ * GET /api/v1/habits: active recurring habits (so a caller can see what's already there).
+ * POST /api/v1/habits: add habits, { habits: [{ title, cadence?: "daily"|"weekly", days?: [0-6],
+ *   minutes?, notes? }] }. Weekly with no `days` means Mondays. Rewards are the server defaults.
+ * GET /api/v1/projects: projects with their milestones and linked bosses.
+ * POST /api/v1/projects: one project in one go, { name, notes?, ordered?,
+ *   milestones?: [{ title, due? }], tasks?: [{ title, minutes?, notes? }],
+ *   boss?: { name, unit? } }. The boss is a project boss linked to it, with one HP per milestone,
+ *   so every milestone finished deals one hit (routes/bosses.ts). Rewards are the server defaults.
  */
 import express from 'express';
 import { z } from 'zod';
 import { prisma } from '../server';
 import { AuthRequest } from '../middleware/auth';
-import { asyncHandler } from '../middleware/errorHandler';
+import { AppError, asyncHandler } from '../middleware/errorHandler';
 import { QuestEngine } from '../services/QuestEngine';
 import { addTask } from '../services/tasks';
 import { startOfLocalDay } from '../utils/dates';
@@ -191,6 +199,115 @@ router.post('/tasks', asyncHandler(async (req: AuthRequest, res) => {
     });
   }
   res.status(201).json({ added });
+}));
+
+// --- habits -------------------------------------------------------------
+
+router.get('/habits', asyncHandler(async (req: AuthRequest, res) => {
+  const habits = await prisma.habit.findMany({
+    where: { userId: req.user!.id, isActive: true, cadence: { not: 'once' } },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true, kind: true, title: true, description: true, cadence: true, schedule: true, estMinutes: true },
+  });
+  res.json({
+    habits: habits.map(h => ({
+      id: h.id, kind: h.kind, title: h.title, notes: h.description, cadence: h.cadence,
+      days: parseJson<{ daysOfWeek?: number[] }>(h.schedule)?.daysOfWeek ?? null, minutes: h.estMinutes,
+    })),
+  });
+}));
+
+const habitsSchema = z.object({
+  habits: z.array(z.object({
+    title: z.string().trim().min(1).max(200),
+    cadence: z.enum(['daily', 'weekly']).default('daily'),
+    days: z.array(z.number().int().min(0).max(6)).min(1).max(7).optional(),
+    minutes: z.number().int().min(1).max(1440).optional(),
+    notes: z.string().trim().max(1000).optional(),
+  })).min(1).max(20),
+});
+
+router.post('/habits', asyncHandler(async (req: AuthRequest, res) => {
+  const { habits } = habitsSchema.parse(req.body);
+  const userId = req.user!.id;
+  const mod = await prisma.module.findUnique({ where: { userId_key: { userId, key: 'habits' } }, select: { id: true } });
+  if (!mod) throw new AppError('module missing — re-run seed', 500);
+  const added = await prisma.$transaction(habits.map(h => prisma.habit.create({
+    data: {
+      userId, moduleId: mod.id, kind: 'habit', title: h.title, description: h.notes || null,
+      cadence: h.cadence, estMinutes: h.minutes ?? null,
+      schedule: h.cadence === 'weekly' && h.days ? JSON.stringify({ daysOfWeek: [...new Set(h.days)].sort() }) : null,
+    },
+  })));
+  res.status(201).json({
+    added: added.map(h => ({ id: h.id, title: h.title, cadence: h.cadence,
+      days: parseJson<{ daysOfWeek?: number[] }>(h.schedule)?.daysOfWeek ?? null })),
+  });
+}));
+
+// --- projects + bosses ---------------------------------------------------
+
+router.get('/projects', asyncHandler(async (req: AuthRequest, res) => {
+  const projects = await prisma.project.findMany({
+    where: { userId: req.user!.id, status: { in: ['active', 'paused'] } },
+    orderBy: { createdAt: 'asc' },
+    include: {
+      milestones: { orderBy: { sortOrder: 'asc' }, select: { id: true, title: true, done: true, dueDate: true } },
+      tasks: { where: { done: false }, select: { id: true } },
+      bosses: { select: { id: true, name: true, status: true, targetValue: true, currentValue: true } },
+    },
+  });
+  res.json({
+    projects: projects.map(p => ({
+      id: p.id, name: p.name, notes: p.description, status: p.status, openTasks: p.tasks.length,
+      milestones: p.milestones.map(m => ({ id: m.id, title: m.title, done: m.done, due: m.dueDate ? localDay(m.dueDate) : null })),
+      bosses: p.bosses.map(b => ({ id: b.id, name: b.name, status: b.status, hp: b.currentValue, maxHp: b.targetValue })),
+    })),
+  });
+}));
+
+const projectSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  notes: z.string().trim().max(2000).optional(),
+  ordered: z.boolean().optional(),
+  milestones: z.array(z.object({ title: z.string().trim().min(1).max(300), due: dueDay.optional() })).max(100).optional(),
+  tasks: z.array(z.object({
+    title: z.string().trim().min(1).max(300),
+    minutes: z.number().int().min(1).max(1440).optional(),
+    notes: z.string().trim().max(2000).optional(),
+  })).max(200).optional(),
+  boss: z.object({ name: z.string().trim().min(1).max(200), unit: z.string().trim().max(20).optional() }).optional(),
+}).refine(p => !p.boss || (p.milestones?.length ?? 0) > 0, { message: 'a boss needs at least one milestone (its HP)' });
+
+router.post('/projects', asyncHandler(async (req: AuthRequest, res) => {
+  const data = projectSchema.parse(req.body);
+  const userId = req.user!.id;
+  const mod = await prisma.module.findUnique({ where: { userId_key: { userId, key: 'projects' } }, select: { id: true } });
+  if (!mod) throw new AppError('module missing — re-run seed', 500);
+  const milestones = data.milestones ?? [];
+  const tasks = data.tasks ?? [];
+  const out = await prisma.$transaction(async (tx) => {
+    const project = await tx.project.create({
+      data: { userId, moduleId: mod.id, name: data.name, description: data.notes || null, ordered: data.ordered ?? false },
+    });
+    await tx.milestone.createMany({ data: milestones.map((m, i) => ({
+      userId, projectId: project.id, title: m.title, dueDate: m.due ?? null, sortOrder: i,
+    })) });
+    await tx.projectTask.createMany({ data: tasks.map((t, i) => ({
+      userId, projectId: project.id, title: t.title, description: t.notes || null,
+      estMinutes: t.minutes ?? null, sortOrder: i,
+    })) });
+    const boss = data.boss ? await tx.boss.create({ data: {
+      userId, name: data.boss.name, kind: 'project', direction: 'grind_down',
+      targetValue: milestones.length, currentValue: milestones.length,
+      unit: data.boss.unit || null, linkedProjectId: project.id,
+    } }) : null;
+    return { project, boss };
+  });
+  res.status(201).json({
+    project: { id: out.project.id, name: out.project.name, milestones: milestones.length, tasks: tasks.length },
+    boss: out.boss ? { id: out.boss.id, name: out.boss.name, hp: out.boss.currentValue } : null,
+  });
 }));
 
 export default router;
