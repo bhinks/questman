@@ -24,7 +24,7 @@ const OPEN_ROUTES = [
   '/api/weather', '/api/calendar', '/api/projects', '/api/metrics', '/api/npcs', '/api/shop',
   '/api/achievements', '/api/bosses', '/api/antigoals', '/api/handler', '/api/insights',
   '/api/debrief', '/api/settings', '/api/focus', '/api/steam', '/api/sync',
-  '/api/apikeys', '/api/v1/tasks', '/api/v1/today', // keys are for site admins only: see siteAdminOnly
+  '/api/apikeys', '/api/v1/tasks', '/api/v1/today', '/api/v1/habits', '/api/v1/projects', // keys are for site admins only: see siteAdminOnly
 ];
 const CLOSED_ROUTES = [/^\/api\/settings\/./, /^\/api\/steam\/games\/[^/]+\/add-to-media/];
 
