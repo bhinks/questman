@@ -5,11 +5,11 @@ describe('Novaverse edition', () => {
   afterEach(() => { delete process.env.NOVA_EDGE_SECRET; });
 
   it('opens only the named routes', () => {
-    for (const p of ['/api/quests/today', '/api/habits', '/api/settings', '/api/settings/', '/api/auth/me']) {
+    for (const p of ['/api/quests/today', '/api/habits', '/api/settings', '/api/settings/', '/api/auth/me', '/api/v1/tasks', '/api/v1/today']) {
       expect(routeOpen('GET', p), p).toBe(true);
     }
     for (const p of [
-      '/api/transactions', '/api/budgets', '/api/media', '/api/gifts/crew', '/api/admin/users', '/api/v1', '/api/v1/today', '/api/v1/quests',
+      '/api/transactions', '/api/budgets', '/api/media', '/api/gifts/crew', '/api/admin/users', '/api/v1', '/api/v1/quests',
       '/api/ingest/health-connect', '/api/auth/login', '/api/auth/demo', '/api/auth/sso', '/api/hub/summary',
       '/api/settings/models', '/api/settings/ingest-token', '/API/Settings/Models', '/api/settings/%6dodels', '/api//settings//models',
       '/api/steam/games/440/add-to-media', '/api/questsx', '/', '/%E0%A4%A',
