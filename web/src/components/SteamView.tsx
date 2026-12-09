@@ -1,12 +1,13 @@
 /**
- * SteamView — Steam library integration.
+ * SteamView — the Steam source section of the Library tab (LibraryView).
  *
  * Two panels:
  *   1. GAMING TIME — weekly hours from Steam's 2-week playtime data, with a
  *      list of recently-played games. Helps evaluate whether cutbacks are needed.
- *   2. LIBRARY SCANNER — browseable list of all synced games, filterable by
- *      played / unplayed / recent. "QUEUE" pushes a game into the Braindance
- *      library as a MediaItem so it generates quests.
+ *   2. STEAM GAMES — browseable list of all synced games, filterable by
+ *      played / unplayed / recent. "BACKLOG" pushes a game into the Library's
+ *      backlog as a MediaItem so it generates quests (or links the one already
+ *      there by name). Hidden when the member doesn't have the media module.
  *
  * Data source: local SteamGame cache (POST /api/steam/sync to refresh).
  * Reads: GET /api/steam (status + summary), GET /api/steam/games (full list).
@@ -14,7 +15,6 @@
  */
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { NOVAVERSE } from '../lib/edition';
 import { api } from '../lib/api';
 import { Icon } from './Icon';
 
@@ -85,14 +85,14 @@ function relativeDate(iso: string | null): string {
 type Filter = 'all' | 'unplayed' | 'played' | 'recent';
 type Panel = 'time' | 'library';
 
-const PANEL_LABELS: [Panel, string][] = [['time', 'GAMING TIME'], ['library', 'LIBRARY SCANNER']];
+const PANEL_LABELS: [Panel, string][] = [['time', 'GAMING TIME'], ['library', 'STEAM GAMES']];
 const FILTER_LABELS: [Filter, string][] = [
   ['all', 'ALL'], ['unplayed', 'UNPLAYED'], ['played', 'PLAYED'], ['recent', 'RECENT'],
 ];
 
 // --- Component --------------------------------------------------------------
 
-export function SteamView() {
+export function SteamView({ canAddToBacklog = true }: { canAddToBacklog?: boolean }) {
   const qc = useQueryClient();
   const [panel, setPanel] = useState<Panel>('time');
   const [filter, setFilter] = useState<Filter>('all');
@@ -166,7 +166,7 @@ export function SteamView() {
         <div style={{ flex: 1 }}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
             <span className="mono" style={{ color: 'var(--cyan)', fontSize: '0.625rem', letterSpacing: '0.1em' }}>
-              STEAM // LIBRARY
+              STEAM // SOURCE
             </span>
             {status.totalGames != null && (
               <span style={{ color: 'var(--text-faint)', fontSize: '0.75rem' }}>
@@ -319,6 +319,7 @@ export function SteamView() {
                   game={g}
                   isAdding={isAdding}
                   isAdded={isAdded}
+                  canAdd={canAddToBacklog}
                   onAddToMedia={() => handleAddToMedia(g.appId)}
                 />
               );
@@ -378,10 +379,11 @@ function RecentGameRow({ game }: { game: SteamGame }) {
   );
 }
 
-function GameRow({ game, isAdding, isAdded, onAddToMedia }: {
+function GameRow({ game, isAdding, isAdded, canAdd, onAddToMedia }: {
   game: SteamGame;
   isAdding: boolean;
   isAdded: boolean;
+  canAdd: boolean;
   onAddToMedia: () => void;
 }) {
   const unplayed = game.playtimeTotal === 0;
@@ -425,7 +427,7 @@ function GameRow({ game, isAdding, isAdded, onAddToMedia }: {
         </span>
       )}
 
-      {!NOVAVERSE && <button
+      {canAdd && <button
         className="btn-ghost mono"
         style={{
           fontSize: '0.625rem', flexShrink: 0, padding: '3px 8px',
@@ -434,14 +436,14 @@ function GameRow({ game, isAdding, isAdded, onAddToMedia }: {
         }}
         disabled={isAdded || isAdding}
         onClick={onAddToMedia}
-        title={isAdded ? 'Already in Braindance queue' : 'Add to Braindance queue'}
+        title={isAdded ? 'Already in the Library backlog' : 'Add to the Library backlog'}
       >
         {isAdded ? (
-          <><Icon name="check" size={10} /> QUEUED</>
+          <><Icon name="check" size={10} /> IN LIBRARY</>
         ) : isAdding ? (
           '...'
         ) : (
-          <><Icon name="play" size={10} /> QUEUE</>
+          <><Icon name="plus" size={10} /> BACKLOG</>
         )}
       </button>}
     </div>

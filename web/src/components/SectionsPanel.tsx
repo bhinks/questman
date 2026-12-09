@@ -6,8 +6,8 @@ import { ToggleRow } from './AiCalibration';
 
 const SECTIONS: Record<string, string> = {
   social: 'PEOPLE TO KEEP UP WITH',
-  media: 'BOOKS, SHOWS AND GAMES',
-  steam: 'LIBRARY AND PLAYTIME',
+  media: 'LIBRARY: BOOKS, MOVIES, SHOWS AND GAMES',
+  steam: 'LIBRARY: STEAM GAMES AND PLAYTIME',
 };
 
 export function SectionsPanel() {

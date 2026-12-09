@@ -20,6 +20,7 @@ import { PrismaClient } from '@prisma/client';
 import { prisma } from '../server';
 import { AuthRequest } from '../middleware/auth';
 import { AppError, asyncHandler } from '../middleware/errorHandler';
+import { libraryKey } from '../utils/mediaImport';
 import { QuestCandidate } from '../services/anthropic';
 import {
   steamCredsFor,
@@ -258,6 +259,16 @@ router.post('/games/:appId/add-to-media', asyncHandler(async (req: AuthRequest, 
     }
     // Stale pointer — clear it and fall through to create.
     await prisma.steamGame.update({ where: { id: steamGame.id }, data: { mediaItemId: null } });
+  }
+
+  // Already in the Library by name (an imported list, say): link that item rather than add a twin.
+  const key = libraryKey(steamGame.name, 'game');
+  const games = await prisma.mediaItem.findMany({ where: { userId, type: 'game' }, select: { id: true, title: true } });
+  const twin = games.find(g => libraryKey(g.title, 'game') === key);
+  if (twin) {
+    await prisma.steamGame.update({ where: { id: steamGame.id }, data: { mediaItemId: twin.id } });
+    const existing = await prisma.mediaItem.findUnique({ where: { id: twin.id } });
+    return res.json({ mediaItem: existing, alreadyLinked: true });
   }
 
   const moduleId = await mediaModuleId(userId);

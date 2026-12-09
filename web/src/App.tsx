@@ -9,14 +9,13 @@ import { TodayView } from './components/TodayView';
 import { HabitsView } from './components/HabitsView';
 import { StreetCredView } from './components/StreetCredView';
 import { OperationsView } from './components/OperationsView';
-import { MediaView } from './components/MediaView';
+import { LibraryView } from './components/LibraryView';
 import { HealthView } from './components/HealthView';
 import { NpcsView } from './components/NpcsView';
 import { ShopView } from './components/ShopView';
 import { BossesView } from './components/BossesView';
 import { HandlerView } from './components/HandlerView';
 import { CalibrationView } from './components/CalibrationView';
-import { SteamView } from './components/SteamView';
 import { FocusView } from './components/FocusView';
 import type { FocusSeed } from './components/FocusView';
 import { LevelUpOverlay } from './components/LevelUpOverlay';
@@ -169,14 +168,11 @@ function HubApp() {
       case 'operations':
         return <OperationsView />;
 
-      case 'media':
-        return <MediaView onJackIn={openFocus} />;
+      case 'library':
+        return <LibraryView onJackIn={openFocus} />;
 
       case 'social':
         return <NpcsView />;
-
-      case 'steam':
-        return <SteamView />;
 
       case 'progress':
         return <StreetCredView />;

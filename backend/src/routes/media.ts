@@ -26,6 +26,8 @@ import { eddiesForReward } from '../utils/economy';
 import { startOfLocalDay } from '../utils/dates';
 import { QuestCandidate } from '../services/anthropic';
 import { estimateMedia, DEFAULT_READING_MIN_PER_PAGE, MediaType } from '../services/MediaEstimator';
+import { addMediaItems } from '../services/mediaLibrary';
+import { MAX_IMPORT_ITEMS, parseImportList } from '../utils/mediaImport';
 
 const router = express.Router();
 
@@ -313,6 +315,32 @@ router.post('/', asyncHandler(async (req: AuthRequest, res) => {
   });
 
   res.status(201).json({ item: serialize(item) });
+}));
+
+// --- import list ----------------------------------------------------------
+
+const importSchema = z.object({
+  text: z.string().max(200_000),
+  type: TYPE.default('game'),
+});
+
+/**
+ * POST /api/media/import  { text, type? }
+ * A pasted or uploaded list, one `title,platform` per line (see utils/mediaImport). `type`
+ * (default game) applies to the whole list. Titles already in the Library are skipped.
+ */
+router.post('/import', asyncHandler(async (req: AuthRequest, res) => {
+  const { text, type } = importSchema.parse(req.body);
+  const lines = parseImportList(text);
+  if (lines.length === 0) throw new AppError('No titles found in that list', 400);
+  if (lines.length > MAX_IMPORT_ITEMS) throw new AppError(`That list has ${lines.length} titles; the most at once is ${MAX_IMPORT_ITEMS}`, 400);
+  const out = await addMediaItems(prisma, req.user!.id, lines.map(l => ({ ...l, type })), 'import');
+  res.status(201).json({
+    addedCount: out.added.length,
+    skippedCount: out.skipped.length,
+    added: out.added,
+    skipped: out.skipped.map(s => s.title),
+  });
 }));
 
 // --- update -------------------------------------------------------------

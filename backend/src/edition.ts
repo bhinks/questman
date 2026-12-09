@@ -1,6 +1,7 @@
 /**
- * The Novaverse edition (QUESTMAN_EDITION=novaverse): the same app with the media,
- * gift and live-AI parts switched off for the whole site, hosted for many members.
+ * The Novaverse edition (QUESTMAN_EDITION=novaverse): the same app with the gift and
+ * live-AI parts switched off for the whole site, hosted for many members. (Media came
+ * back on 2026-12-09 as half of the Library tab.)
  *
  *   - Sign-in: Caddy's forward_auth names the member (X-Nova-User-*), and X-Edge-Proof shows the
  *     request came through Caddy. There are no Questman passwords, sessions or admins.
@@ -16,22 +17,23 @@ import type { Request, Response, NextFunction } from 'express';
 
 export const NOVAVERSE = process.env.QUESTMAN_EDITION === 'novaverse';
 
-/** Modules that don't exist in this edition. */
-export const OFF_MODULES: readonly string[] = NOVAVERSE ? ['media'] : [];
+/** Modules that don't exist in this edition (none since Media came back for the Library). */
+export const OFF_MODULES: readonly string[] = [];
 
 const OPEN_ROUTES = [
   '/api/player', '/api/modules', '/api/habits', '/api/workouts', '/api/goals', '/api/quests',
   '/api/weather', '/api/calendar', '/api/projects', '/api/metrics', '/api/npcs', '/api/shop',
   '/api/achievements', '/api/bosses', '/api/antigoals', '/api/handler', '/api/insights',
-  '/api/debrief', '/api/settings', '/api/focus', '/api/steam', '/api/sync',
-  '/api/apikeys', '/api/v1/tasks', '/api/v1/today', '/api/v1/habits', '/api/v1/projects', // keys are for site admins only: see siteAdminOnly
+  '/api/debrief', '/api/settings', '/api/focus', '/api/steam', '/api/sync', '/api/media',
+  '/api/apikeys', '/api/v1/tasks', '/api/v1/today', '/api/v1/habits', '/api/v1/projects', '/api/v1/media', // keys are for site admins only: see siteAdminOnly
 ];
-const CLOSED_ROUTES = [/^\/api\/settings\/./, /^\/api\/steam\/games\/[^/]+\/add-to-media/];
+const CLOSED_ROUTES = [/^\/api\/settings\/./];
 
 /** The /api/settings fields a member may write. */
 export const SETTINGS_KEYS: readonly string[] = [
   'displayCut', 'displayChroma', 'displayCrt', 'weatherLat', 'weatherLon', 'weatherPlace', 'steamId', 'steamApiKey',
   'aiEnabled', 'handlerEnabled', 'aiAccessHealth', 'aiAccessSocial',
+  'rrBudgetByDay', 'rrOverrunAntiGoalId', // the Library's R&R knobs
 ];
 
 /** Pure: does this request reach a route that exists in the Novaverse edition? */

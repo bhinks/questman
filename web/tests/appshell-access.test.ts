@@ -11,7 +11,7 @@ import { visibleTabsFor, pinnedTabsFor, quickAddFor } from '../src/components/Ap
 const ALL_KEYS = ['fitness', 'habits', 'chores', 'projects', 'media', 'vitals', 'social', 'steam'];
 const ALL_TABS = [
   'today', 'bosses', 'handler',
-  'habits', 'operations', 'health', 'media', 'social', 'steam',
+  'habits', 'operations', 'health', 'library', 'social',
   'progress', 'shop', 'calibration',
 ];
 
@@ -47,6 +47,14 @@ describe('visibleTabsFor', () => {
   });
   it('unknown keys are ignored', () => {
     expect([...visibleTabsFor(['bogus'], true)].sort()).toEqual(['calibration', 'progress', 'shop', 'today']);
+  });
+});
+
+describe('library tab', () => {
+  it('either media or steam opens the one Library tab', () => {
+    expect(visibleTabsFor(['media'], true).has('library')).toBe(true);
+    expect(visibleTabsFor(['steam'], true).has('library')).toBe(true);
+    expect(visibleTabsFor(['chores'], true).has('library')).toBe(false);
   });
 });
 

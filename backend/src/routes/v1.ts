@@ -19,6 +19,10 @@
  *   milestones?: [{ title, due? }], tasks?: [{ title, minutes?, notes? }],
  *   boss?: { name, unit? } }. The boss is a project boss linked to it, with one HP per milestone,
  *   so every milestone finished deals one hit (routes/bosses.ts). Rewards are the server defaults.
+ * GET /api/v1/media: the Library (books, movies, shows, games): id, title, type, status, notes.
+ * POST /api/v1/media: add to the Library's backlog, { items: [{ title, type: "book"|"movie"|"show"|
+ *   "game", notes? }] } (up to 500). A title already there (same title and type, any case) is
+ *   skipped, as is a repeat within the batch. Rewards are the server defaults.
  */
 import express from 'express';
 import { z } from 'zod';
@@ -31,6 +35,8 @@ import { startOfLocalDay } from '../utils/dates';
 import { WeatherRule, WeatherService } from '../services/WeatherService';
 import { goodDaysFor } from '../services/forecast';
 import { OUTDOOR_PRESET } from '../utils/goodDays';
+import { addMediaItems } from '../services/mediaLibrary';
+import { MAX_IMPORT_ITEMS, MAX_TITLE, MEDIA_TYPES } from '../utils/mediaImport';
 
 const router = express.Router();
 let _engine: QuestEngine | null = null;
@@ -307,6 +313,40 @@ router.post('/projects', asyncHandler(async (req: AuthRequest, res) => {
   res.status(201).json({
     project: { id: out.project.id, name: out.project.name, milestones: milestones.length, tasks: tasks.length },
     boss: out.boss ? { id: out.boss.id, name: out.boss.name, hp: out.boss.currentValue } : null,
+  });
+}));
+
+// --- media (the Library) ------------------------------------------------
+
+router.get('/media', asyncHandler(async (req: AuthRequest, res) => {
+  const items = await prisma.mediaItem.findMany({
+    where: { userId: req.user!.id },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true, title: true, type: true, status: true, metaJson: true },
+  });
+  res.json({
+    items: items.map(i => {
+      const notes = parseJson<{ notes?: unknown }>(i.metaJson)?.notes;
+      return { id: i.id, title: i.title, type: i.type, status: i.status, notes: typeof notes === 'string' ? notes : null };
+    }),
+  });
+}));
+
+const mediaSchema = z.object({
+  items: z.array(z.object({
+    title: z.string().trim().min(1).max(MAX_TITLE),
+    type: z.enum(MEDIA_TYPES),
+    notes: z.string().trim().max(2000).optional(),
+  })).min(1).max(MAX_IMPORT_ITEMS),
+});
+
+router.post('/media', asyncHandler(async (req: AuthRequest, res) => {
+  const { items } = mediaSchema.parse(req.body);
+  const out = await addMediaItems(prisma, req.user!.id,
+    items.map(i => ({ title: i.title.replace(/\s+/g, ' '), type: i.type, notes: i.notes || undefined })), 'api');
+  res.status(201).json({
+    added: out.added,
+    skipped: out.skipped.map(s => ({ title: s.title, type: s.type })),
   });
 }));
 

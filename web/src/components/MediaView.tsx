@@ -1,15 +1,16 @@
 /**
- * MediaView — the "Braindance" consumption PLANNER (redesign).
+ * MediaView — the Library's backlog (LibraryView wraps it with the Steam section): the
+ * "Braindance" consumption PLANNER.
  *
- *   1. Command bar — title + in-progress/queued counts + this-week time + ADD.
+ *   1. Command bar — title + in-progress/queued counts + this-week time + ADD + IMPORT LIST.
  *   2. WHAT NOW — a time-budget planner ("I have 45 min → here's what fits"):
  *      finish a movie, watch N episodes, read ~N pages, or run a game session,
  *      ranked finish-first. Each suggestion's JACK IN opens the focus chamber.
  *   3. YOUR PACE strip — history-derived rates (GET /api/media/pace) that drive
  *      the ETAs + the planner's chunk sizes, plus the R&R "earn your leisure"
  *      status and the soft-gate ICE-target picker.
- *   4. Library — filter chips + rich cards with real lengths, progress, ETAs,
- *      and one-tap medium-specific logging.
+ *   4. Backlog — type and status filter chips + rich cards with real lengths,
+ *      progress, ETAs, and one-tap medium-specific logging.
  *
  * Wiring to the real backend:
  *   - Length/progress live on MediaItem's generic columns (estMinutes /
@@ -29,6 +30,7 @@ import type {
 import { Icon } from './Icon';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { FocusSeed } from './FocusView';
+import { ImportListPanel } from './LibraryImport';
 
 type MediaType = MediaItem['type'];
 type Status = MediaItem['status'];
@@ -61,6 +63,7 @@ const minPerPageOf = (it: MediaItem, pace: MediaPace) => metaNum(it, 'readingMin
 const perEpMinOf = (it: MediaItem) => metaNum(it, 'avgEpisodeRuntime') ?? 45;
 const hltbHoursOf = (it: MediaItem) => Math.round((it.estMinutes ?? 0) / 60);
 const sourceOf = (it: MediaItem) => it.externalSource ?? 'manual';
+const metaStr = (it: MediaItem, key: string) => { const v = it.meta?.[key]; return typeof v === 'string' && v ? v : undefined; };
 
 function totalMin(it: MediaItem, pace: MediaPace): number {
   switch (it.type) {
@@ -168,17 +171,22 @@ function fullUnits(it: MediaItem): number {
 /* ------------------------------------------------------------------ */
 /* page                                                                */
 /* ------------------------------------------------------------------ */
-const FILTERS: Array<[string, string]> = [
-  ['all', 'ALL'], ['active', 'IN PROGRESS'], ['backlog', 'QUEUED'], ['done', 'DONE'], ['dropped', 'DROPPED'],
-  ['movie', 'MOVIES'], ['show', 'SHOWS'], ['game', 'GAMES'], ['book', 'BOOKS'],
+// Two independent filters: what it is, and where it stands. 'all' status hides dropped titles.
+const TYPE_FILTERS: Array<[string, string]> = [
+  ['all', 'ALL TYPES'], ['book', 'BOOKS'], ['movie', 'MOVIES'], ['show', 'SHOWS'], ['game', 'GAMES'],
+];
+const STATUS_FILTERS: Array<[string, string]> = [
+  ['all', 'ANY STATUS'], ['active', 'IN PROGRESS'], ['backlog', 'QUEUED'], ['done', 'DONE'], ['dropped', 'DROPPED'],
 ];
 const STATUS_RANK: Record<string, number> = { active: 0, backlog: 1, done: 2, dropped: 3 };
 
 export function MediaView({ onJackIn }: { onJackIn?: (seed: FocusSeed | null) => void }) {
   const qc = useQueryClient();
   const [budget, setBudget] = useState(45);
-  const [filter, setFilter] = useState('all');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<MediaItem | null>(null);
   // A charge that will overrun today's R&R + has a soft-gate target → confirm.
   const [pendingCharge, setPendingCharge] = useState<{ run: () => void; targetName: string } | null>(null);
@@ -304,9 +312,8 @@ export function MediaView({ onJackIn }: { onJackIn?: (seed: FocusSeed | null) =>
   const weekMinutes = paceQ.data?.weekMinutes ?? 0;
 
   const shown = items
-    .filter(i => filter === 'all' ? i.status !== 'dropped'
-      : (['active', 'backlog', 'done', 'dropped'] as string[]).includes(filter) ? i.status === filter
-      : i.type === filter && i.status !== 'dropped')
+    .filter(i => typeFilter === 'all' || i.type === typeFilter)
+    .filter(i => statusFilter === 'all' ? i.status !== 'dropped' : i.status === statusFilter)
     .sort((a, b) => (STATUS_RANK[a.status] - STATUS_RANK[b.status]));
 
   const busy = session.isPending || statusMut.isPending || correct.isPending || rrSession.isPending;
@@ -318,17 +325,21 @@ export function MediaView({ onJackIn }: { onJackIn?: (seed: FocusSeed | null) =>
       <div className="panel hud" style={{ padding: '14px 20px', display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
         <div className="ncx-chip" style={{ color: 'var(--magenta)' }}><Icon name="layers" size={18} /></div>
         <div style={{ minWidth: 0 }}>
-          <h2 className="ncx-glitch ncx-chroma" style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, fontFamily: 'var(--font-display)', letterSpacing: '0.02em', textTransform: 'uppercase' }}>Braindance</h2>
+          <h2 className="ncx-glitch ncx-chroma" style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, fontFamily: 'var(--font-display)', letterSpacing: '0.02em', textTransform: 'uppercase' }}>Library</h2>
           <div className="mono" style={{ fontSize: '0.625rem', letterSpacing: '0.16em', color: 'var(--text-faint)', marginTop: 3 }}>
             {counts.active} IN PROGRESS · {counts.backlog} QUEUED · {fmtMin(weekMinutes)} THIS WEEK
           </div>
         </div>
-        <button className={creating ? 'btn btn-ghost' : 'btn btn-primary'} style={{ marginLeft: 'auto', padding: '8px 15px', fontSize: '0.6875rem' }} onClick={() => setCreating(c => !c)} key={`add-${creating}`}>
+        <button className="btn btn-ghost" style={{ marginLeft: 'auto', padding: '8px 15px', fontSize: '0.6875rem' }} onClick={() => { setImporting(v => !v); setCreating(false); }}>
+          <Icon name={importing ? 'close' : 'file'} size={13} /> {importing ? 'CLOSE' : 'IMPORT LIST'}
+        </button>
+        <button className={creating ? 'btn btn-ghost' : 'btn btn-primary'} style={{ padding: '8px 15px', fontSize: '0.6875rem' }} onClick={() => { setCreating(c => !c); setImporting(false); }} key={`add-${creating}`}>
           <Icon name={creating ? 'close' : 'plus'} size={13} /> {creating ? 'CLOSE' : 'ADD TO QUEUE'}
         </button>
       </div>
 
       {creating && <AddForm onClose={() => setCreating(false)} onDone={() => qc.invalidateQueries({ queryKey: ['media'] })} />}
+      {importing && <ImportListPanel onClose={() => setImporting(false)} />}
 
       {/* planner */}
       <WhatNow items={planItems} budget={budget} setBudget={setBudget} pace={pace} rrBanked={rrBanked} onJackIn={jackIn} />
@@ -336,24 +347,26 @@ export function MediaView({ onJackIn }: { onJackIn?: (seed: FocusSeed | null) =>
       {/* pace strip + R&R status / soft-gate target picker */}
       <PaceStrip pace={pace} rr={rr} antigoals={antigoalsQ.data ?? []} />
 
-      {/* library filters */}
-      <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
-        {FILTERS.map(([k, label]) => {
-          const on = filter === k;
-          return (
-            <button key={k} onClick={() => setFilter(k)} className="mono"
-              style={{
-                fontSize: '0.625rem', padding: '5px 12px', cursor: 'pointer', borderRadius: 0,
-                border: on ? '1px solid rgba(var(--accent-rgb),0.55)' : '1px solid var(--line-2)',
-                background: on ? 'rgba(var(--accent-rgb),0.12)' : 'var(--panel-2)',
-                color: on ? 'var(--cyan)' : 'var(--text-dim)',
-              }}>{label}</button>
-          );
-        })}
-      </div>
+      {/* backlog filters: type, then status */}
+      {[{ list: TYPE_FILTERS, value: typeFilter, set: setTypeFilter }, { list: STATUS_FILTERS, value: statusFilter, set: setStatusFilter }].map(({ list, value, set }, row) => (
+        <div key={row} style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: row ? -8 : 0 }}>
+          {list.map(([k, label]) => {
+            const on = value === k;
+            return (
+              <button key={k} onClick={() => set(k)} className="mono"
+                style={{
+                  fontSize: '0.625rem', padding: '5px 12px', cursor: 'pointer', borderRadius: 0,
+                  border: on ? '1px solid rgba(var(--accent-rgb),0.55)' : '1px solid var(--line-2)',
+                  background: on ? 'rgba(var(--accent-rgb),0.12)' : 'var(--panel-2)',
+                  color: on ? 'var(--cyan)' : 'var(--text-dim)',
+                }}>{label}</button>
+            );
+          })}
+        </div>
+      ))}
 
       {items.length === 0 ? (
-        <Empty>The queue is empty — add something above.</Empty>
+        <Empty>The Library is empty. Add something above, import a list, or queue games from Steam.</Empty>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(344px, 1fr))', gap: 14, alignItems: 'start' }}>
           {shown.map(it => (
@@ -625,7 +638,9 @@ function MediaCard({
         <div className="mono" style={{ fontSize: '0.625rem', letterSpacing: '0.04em', color: 'var(--text-dim)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <Icon name="clock" size={11} style={{ color: m.color }} />{lengthText(it, pace)}
           <span style={{ color: 'var(--text-ghost)' }}>· via {sourceOf(it)}</span>
+          {metaStr(it, 'platform') && <span style={{ color: 'var(--text-ghost)' }}>· {metaStr(it, 'platform')}</span>}
         </div>
+        {metaStr(it, 'notes') && <div style={{ fontSize: '0.6875rem', color: 'var(--text-faint)', lineHeight: 1.4 }}>{metaStr(it, 'notes')}</div>}
 
         {/* progress */}
         {endlessGame ? (

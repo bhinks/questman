@@ -71,8 +71,7 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
   { group: 'LIFE', items: [
     ['habits', 'Habits', 'check'], ['operations', 'Operations', 'grid'],
     ['health', 'Health', 'heart'],
-    ['media', 'Media', 'play'], ['social', 'Social', 'flag'],
-    ['steam', 'Steam', 'target'],
+    ['library', 'Library', 'play'], ['social', 'Social', 'flag'],
   ]},
   { group: 'PROGRESSION', items: [
     ['progress', 'Street Cred', 'trophy'], ['shop', 'Shop', 'bag'],
@@ -99,9 +98,9 @@ const MODULE_TO_TABS: Record<string, string[]> = {
   fitness:  ['health'],
   vitals:   ['health'],
   projects: ['operations'],
-  media:    ['media'],
+  media:    ['library'], // Library = the backlog (media) + Steam: either key opens it
   social:   ['social'],
-  steam:    ['steam'],
+  steam:    ['library'],
 };
 
 /** Tab IDs that are always shown regardless of module access. */
@@ -192,8 +191,8 @@ export function useModuleAccess(): ModuleAccess {
 const SCREEN_TITLES: Record<string, string> = {
   today: 'TODAY // DAY PLAN', bosses: 'OPS // BOSS FIGHTS', handler: 'OPS // HANDLER',
   habits: 'LIFE // HABITS',
-  health: 'LIFE // HEALTH', operations: 'LIFE // OPERATIONS', media: 'LIFE // BRAINDANCE',
-  social: 'LIFE // CREW', steam: 'LIFE // STEAM',
+  health: 'LIFE // HEALTH', operations: 'LIFE // OPERATIONS', library: 'LIFE // LIBRARY',
+  social: 'LIFE // CREW',
   progress: 'PROGRESS // STREET CRED',
   shop: 'SHOP // NIGHT MARKET',
   calibration: 'SYS // SETTINGS',

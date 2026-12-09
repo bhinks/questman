@@ -41,7 +41,7 @@ const moduleIcon = (key: string): string => MODULE_ICONS[key] ?? 'target';
  *  jumps you to the page where you'd actually do (or manage) it. */
 const MODULE_TAB: Record<string, string> = {
   habits: 'habits', chores: 'operations', projects: 'operations',
-  fitness: 'health', vitals: 'health', media: 'media', social: 'social',
+  fitness: 'health', vitals: 'health', media: 'library', steam: 'library', social: 'social',
 };
 function questTab(q: { source: string; module: { key: string } }): string {
   return MODULE_TAB[q.module.key] ?? 'today';
