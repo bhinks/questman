@@ -105,7 +105,8 @@ const MODULE_TO_TABS: Record<string, string[]> = {
 };
 
 /** Tab IDs that are always shown regardless of module access. */
-const ALWAYS_VISIBLE = new Set(['today', 'bosses', 'handler', 'progress', 'shop', 'calibration']);
+// Novaverse has no Handler page (Brent 2026-12-09): its line shows on Today, its voice is in Calibration.
+const ALWAYS_VISIBLE = new Set(['today', 'bosses', ...(NOVAVERSE ? [] : ['handler']), 'progress', 'shop', 'calibration']);
 /** Restricted members (a non-admin with an allowlist) lose Bosses and Handler. */
 const ALWAYS_VISIBLE_RESTRICTED = new Set(['today', 'progress', 'shop', 'calibration']);
 
@@ -455,7 +456,7 @@ export function AppShell({ activeTab, onTabChange, children, onJackIn, onQuickAd
                 <Icon name="zap" size={15} />
               </button>
               {/* The bell opens the Handler feed, which restricted members do not have. */}
-              {!restricted && (
+              {!restricted && !NOVAVERSE && (
                 <button
                   className={'btn btn-ghost icon-btn' + (activeTab === 'handler' ? ' active' : '')}
                   onClick={() => onTabChange('handler')}

@@ -21,6 +21,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { NOVAVERSE } from '../lib/edition';
+import { PersonaPanel } from './PersonaPanel';
 import { api } from '../lib/api';
 import type { DisplaySettings, SettingsResponse } from '../lib/api';
 import { AiCalibrationPanel } from './AiCalibration';
@@ -146,6 +147,9 @@ export function CalibrationView({ restricted = false }: { restricted?: boolean }
         <>
           {/* AI Calibration (neural governor) sits above display tuning */}
           {NOVAVERSE ? <DayPlanPanel /> : <AiCalibrationPanel />}
+
+          {/* The Handler's voice: its page is gone on Novaverse */}
+          {NOVAVERSE && <PersonaPanel />}
 
           {/* Per-user integrations: location, calendar & health */}
           <IntegrationsPanel />
