@@ -2,7 +2,8 @@
  * /api/v1 — external REST API (bearer token auth via user API keys).
  *
  * GET /api/v1/today — today's quest summary (same data as the internal
- *   /api/quests/today endpoint, with the same lazy-generation side effect).
+ *   /api/quests/today endpoint, with the same lazy-generation side effect), plus `metrics`:
+ *   the day's logged vitals as [{ key, label, unit, value }] (e.g. weight, bpSys, bpDia).
  * GET /api/v1/tasks: open one-off tasks (so a caller can see what's already there), with each
  *   weather task's condition and its good days.
  * POST /api/v1/tasks: add tasks, { tasks: [{ title, due?: "YYYY-MM-DD", minutes?, notes?,
@@ -79,7 +80,19 @@ router.get('/today', asyncHandler(async (req: AuthRequest, res) => {
     }
   }
 
+  const [metricRows, defs] = await Promise.all([
+    prisma.dailyMetric.findMany({ where: { userId, date: today } }),
+    prisma.metricDef.findMany({ where: { userId }, select: { key: true, label: true, unit: true, sortOrder: true } }),
+  ]);
+  const defBy = new Map(defs.map(d => [d.key, d]));
+  const metrics = metricRows
+    .map(r => ({ key: r.key, label: defBy.get(r.key)?.label ?? r.key, unit: defBy.get(r.key)?.unit ?? null,
+                 value: r.value, order: defBy.get(r.key)?.sortOrder ?? 999 }))
+    .sort((a, b) => a.order - b.order)
+    .map(({ order: _order, ...m }) => m);
+
   res.json({
+    metrics,
     questDate: today,
     generated: result.generated,
     generator: result.generator,
