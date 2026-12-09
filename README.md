@@ -57,7 +57,7 @@ facts — it can't mint XP or eddies, and it sees nothing you haven't granted.
 | **LIFE** | **Habits** | recurring habits ("daemons") and anti-goals ("ICE" — things to avoid; a slip is a "breach") |
 | | **Operations** | projects (with sequenced step-tracks + milestones) and their attached chores |
 | | **Health** | the Biomonitor — daily vitals/metrics with trend charts, plus workout logging |
-| | **Library** | the Braindance backlog — books/movies/shows/games with type and status filters, auto-estimated time-to-finish, a "what fits in N minutes" planner and an import list (`title,platform` per line) — plus Steam as a source: sync, playtime, add to backlog |
+| | **Library** | the Braindance backlog — books/movies/shows/games with type, status, platform and genre filters, auto-estimated time-to-finish, a "what fits in N minutes" planner and an import list (a CSV read by its header, like the Rancor export with platform, genre, developer, publisher, release date and players, or plain `title,platform` lines) — plus Steam as a source: sync, playtime, add to backlog |
 | | **Social** | the Crew — keep-in-touch contacts with cadence tracking and reach-out nudges |
 | **PROGRESSION** | Street Cred · Shop | achievements + analytics, and the Night Market |
 | **SYSTEM** | Calibration | CRT/display tuning and the AI Calibration panel |

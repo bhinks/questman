@@ -1,8 +1,10 @@
 /**
- * ImportListPanel — the Library's IMPORT LIST: paste or upload a CSV/text list, one
- * `title,platform` per line (platform optional), all of one type (game by default).
- * POST /api/media/import parses it and skips titles already in the Library (same title
- * and type, any case), then this shows how many were added and skipped.
+ * ImportListPanel — the Library's IMPORT LIST: paste or upload a CSV/text list, all of one
+ * type (game by default). A CSV with a header (like the Rancor export: title, platform, genre,
+ * developer, publisher, release_date, players) is read by column name; plain lines are
+ * `title,platform` (platform optional). POST /api/media/import parses it and skips titles
+ * already in the Library (same title and type, any case), filling in details they were
+ * missing, then this shows how many were added, filled in and skipped.
  */
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -13,14 +15,18 @@ import { Icon } from './Icon';
 interface ImportResult {
   addedCount: number;
   skippedCount: number;
+  updatedCount: number;
   skipped: string[];
 }
 
 const MAX_LINES = 500;
 const TYPES: Array<[MediaItem['type'], string]> = [['game', 'Game'], ['book', 'Book'], ['movie', 'Movie'], ['show', 'Show']];
 
-/** Rough count for the button (the server's parser has the final word). */
-const countLines = (text: string) => text.split(/\r?\n/).filter(l => l.trim() && !l.trim().startsWith('#')).length;
+/** Rough count for the button, not counting a header line (the server's parser has the final word). */
+const countLines = (text: string) => {
+  const lines = text.split(/\r?\n/).filter(l => l.trim() && !l.trim().startsWith('#'));
+  return lines.length - (lines.length > 0 && /^\W*(title|name)\W*(,|\t|$)/i.test(lines[0]) ? 1 : 0);
+};
 
 export function ImportListPanel({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
@@ -53,14 +59,15 @@ export function ImportListPanel({ onClose }: { onClose: () => void }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <span className="kicker">IMPORT LIST</span>
         <span style={{ color: 'var(--text-faint)', fontSize: '0.75rem' }}>
-          One title per line, as <span className="mono">title,platform</span> (the platform is optional). Titles already in the Library are skipped.
+          One title per line, as <span className="mono">title,platform</span> (the platform is optional), or a CSV with a header row
+          (<span className="mono">title,platform,genre,developer,publisher,release_date,players</span>, any order). Titles already in the Library are skipped, but get any details they were missing.
         </span>
       </div>
 
       <textarea
         value={text}
         onChange={e => { setText(e.target.value); setResult(null); }}
-        placeholder={'Chrono Trigger,SNES\nHades,Switch\n"Warhammer 40,000: Boltgun",PC'}
+        placeholder={'title,platform,genre,developer,publisher,release_date,players\nChrono Trigger,SNES,RPG,Square,Square,1995-03-11,1\n"Warhammer 40,000: Boltgun",PC,Shooter,Auroch Digital,Focus,2023-05-23,1'}
         rows={8}
         spellCheck={false}
         style={{ ...input, resize: 'vertical', minHeight: 120 }}
@@ -90,6 +97,7 @@ export function ImportListPanel({ onClose }: { onClose: () => void }) {
       {result && (
         <Note color="var(--cyan)">
           Added {result.addedCount} · skipped {result.skippedCount} already in the Library
+          {result.updatedCount > 0 && ` (${result.updatedCount} got missing details filled in)`}
           {result.skipped.length > 0 && (
             <details style={{ marginTop: 6, color: 'var(--text-faint)' }}>
               <summary style={{ cursor: 'pointer' }}>show skipped</summary>

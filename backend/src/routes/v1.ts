@@ -19,10 +19,13 @@
  *   milestones?: [{ title, due? }], tasks?: [{ title, minutes?, notes? }],
  *   boss?: { name, unit? } }. The boss is a project boss linked to it, with one HP per milestone,
  *   so every milestone finished deals one hit (routes/bosses.ts). Rewards are the server defaults.
- * GET /api/v1/media: the Library (books, movies, shows, games): id, title, type, status, notes.
+ * GET /api/v1/media: the Library (books, movies, shows, games): id, title, type, status, notes, and
+ *   the details platform, genre, developer, publisher, releaseDate, players (null when unset).
  * POST /api/v1/media: add to the Library's backlog, { items: [{ title, type: "book"|"movie"|"show"|
- *   "game", notes? }] } (up to 500). A title already there (same title and type, any case) is
- *   skipped, as is a repeat within the batch. Rewards are the server defaults.
+ *   "game", notes?, platform?, genre?, developer?, publisher?, releaseDate?, players? }] } (up to
+ *   500). A title already there (same title and type, any case) is skipped, as is a repeat within
+ *   the batch, but its details fill any the existing item is missing (listed in `updated`; a
+ *   detail already set is kept). Rewards are the server defaults.
  */
 import express from 'express';
 import { z } from 'zod';
@@ -36,7 +39,7 @@ import { WeatherRule, WeatherService } from '../services/WeatherService';
 import { goodDaysFor } from '../services/forecast';
 import { OUTDOOR_PRESET } from '../utils/goodDays';
 import { addMediaItems } from '../services/mediaLibrary';
-import { MAX_IMPORT_ITEMS, MAX_TITLE, MEDIA_TYPES } from '../utils/mediaImport';
+import { DETAIL_KEYS, MAX_DETAIL, MAX_IMPORT_ITEMS, MAX_TITLE, MEDIA_TYPES, pickDetails } from '../utils/mediaImport';
 
 const router = express.Router();
 let _engine: QuestEngine | null = null;
@@ -326,27 +329,38 @@ router.get('/media', asyncHandler(async (req: AuthRequest, res) => {
   });
   res.json({
     items: items.map(i => {
-      const notes = parseJson<{ notes?: unknown }>(i.metaJson)?.notes;
-      return { id: i.id, title: i.title, type: i.type, status: i.status, notes: typeof notes === 'string' ? notes : null };
+      const meta = parseJson<Record<string, unknown>>(i.metaJson) ?? {};
+      const details = pickDetails(meta);
+      return {
+        id: i.id, title: i.title, type: i.type, status: i.status,
+        notes: typeof meta.notes === 'string' ? meta.notes : null,
+        ...Object.fromEntries(DETAIL_KEYS.map(k => [k, details[k] ?? null])),
+      };
     }),
   });
 }));
+
+// A detail may come as a number (players: 4, releaseDate: 1995); it's stored as text.
+const mediaDetail = z.union([z.string(), z.number()]).transform(v => String(v).trim()).pipe(z.string().max(MAX_DETAIL)).optional().nullable();
 
 const mediaSchema = z.object({
   items: z.array(z.object({
     title: z.string().trim().min(1).max(MAX_TITLE),
     type: z.enum(MEDIA_TYPES),
     notes: z.string().trim().max(2000).optional(),
+    platform: mediaDetail, genre: mediaDetail, developer: mediaDetail, publisher: mediaDetail,
+    releaseDate: mediaDetail, players: mediaDetail,
   })).min(1).max(MAX_IMPORT_ITEMS),
 });
 
 router.post('/media', asyncHandler(async (req: AuthRequest, res) => {
   const { items } = mediaSchema.parse(req.body);
   const out = await addMediaItems(prisma, req.user!.id,
-    items.map(i => ({ title: i.title.replace(/\s+/g, ' '), type: i.type, notes: i.notes || undefined })), 'api');
+    items.map(i => ({ title: i.title.replace(/\s+/g, ' '), type: i.type, notes: i.notes || undefined, ...pickDetails(i) })), 'api');
   res.status(201).json({
     added: out.added,
     skipped: out.skipped.map(s => ({ title: s.title, type: s.type })),
+    updated: out.updated,
   });
 }));
 

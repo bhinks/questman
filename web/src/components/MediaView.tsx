@@ -9,8 +9,9 @@
  *   3. YOUR PACE strip — history-derived rates (GET /api/media/pace) that drive
  *      the ETAs + the planner's chunk sizes, plus the R&R "earn your leisure"
  *      status and the soft-gate ICE-target picker.
- *   4. Backlog — type and status filter chips + rich cards with real lengths,
- *      progress, ETAs, and one-tap medium-specific logging.
+ *   4. Backlog — type and status filter chips (plus platform and genre pickers once
+ *      imported details give them something to pick) + rich cards with real lengths,
+ *      progress, ETAs, a detail line, and one-tap medium-specific logging.
  *
  * Wiring to the real backend:
  *   - Length/progress live on MediaItem's generic columns (estMinutes /
@@ -64,6 +65,26 @@ const perEpMinOf = (it: MediaItem) => metaNum(it, 'avgEpisodeRuntime') ?? 45;
 const hltbHoursOf = (it: MediaItem) => Math.round((it.estMinutes ?? 0) / 60);
 const sourceOf = (it: MediaItem) => it.externalSource ?? 'manual';
 const metaStr = (it: MediaItem, key: string) => { const v = it.meta?.[key]; return typeof v === 'string' && v ? v : undefined; };
+
+// Imported details (meta.platform/genre/developer/publisher/releaseDate/players, see the
+// backend's utils/mediaImport). A genre cell can list several ("Action, RPG").
+const genresOf = (it: MediaItem) => (metaStr(it, 'genre') ?? '').split(/[,;/|]/).map(g => g.trim()).filter(Boolean);
+const sortedUnique = (xs: string[]) => [...new Map(xs.map(x => [x.toLowerCase(), x])).values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+
+/** The card's compact detail line: genre · developer · publisher · year · players (platform shows by the source). */
+function detailParts(it: MediaItem): string[] {
+  const dev = metaStr(it, 'developer');
+  const pub = metaStr(it, 'publisher');
+  const released = metaStr(it, 'releaseDate');
+  const players = metaStr(it, 'players');
+  return [
+    metaStr(it, 'genre'),
+    dev,
+    pub && pub.toLowerCase() !== dev?.toLowerCase() ? pub : undefined,
+    released ? (released.match(/^(\d{4})-\d{2}(-\d{2})?$/)?.[1] ?? released) : undefined,
+    players ? (/player/i.test(players) ? players : `${players} ${players === '1' ? 'player' : 'players'}`) : undefined,
+  ].filter((p): p is string => !!p);
+}
 
 function totalMin(it: MediaItem, pace: MediaPace): number {
   switch (it.type) {
@@ -185,6 +206,8 @@ export function MediaView({ onJackIn }: { onJackIn?: (seed: FocusSeed | null) =>
   const [budget, setBudget] = useState(45);
   const [typeFilter, setTypeFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [platformFilter, setPlatformFilter] = useState('all');
+  const [genreFilter, setGenreFilter] = useState('all');
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<MediaItem | null>(null);
@@ -311,10 +334,19 @@ export function MediaView({ onJackIn }: { onJackIn?: (seed: FocusSeed | null) =>
   const planItems = items.filter(i => i.status === 'active' || i.status === 'backlog');
   const weekMinutes = paceQ.data?.weekMinutes ?? 0;
 
+  // Platform and genre pickers; a pick whose last item is gone falls back to everything.
+  const platforms = sortedUnique(items.map(i => metaStr(i, 'platform')).filter((p): p is string => !!p));
+  const genres = sortedUnique(items.flatMap(genresOf));
+  const platformPick = platforms.includes(platformFilter) ? platformFilter : 'all';
+  const genrePick = genres.includes(genreFilter) ? genreFilter : 'all';
+
   const shown = items
     .filter(i => typeFilter === 'all' || i.type === typeFilter)
     .filter(i => statusFilter === 'all' ? i.status !== 'dropped' : i.status === statusFilter)
+    .filter(i => platformPick === 'all' || metaStr(i, 'platform')?.toLowerCase() === platformPick.toLowerCase())
+    .filter(i => genrePick === 'all' || genresOf(i).some(g => g.toLowerCase() === genrePick.toLowerCase()))
     .sort((a, b) => (STATUS_RANK[a.status] - STATUS_RANK[b.status]));
+
 
   const busy = session.isPending || statusMut.isPending || correct.isPending || rrSession.isPending;
   const rrBanked = rr?.banked ?? 0;
@@ -364,6 +396,12 @@ export function MediaView({ onJackIn }: { onJackIn?: (seed: FocusSeed | null) =>
           })}
         </div>
       ))}
+      {(platforms.length > 1 || genres.length > 1) && (
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: -8 }}>
+          {platforms.length > 1 && <DetailPicker label="ANY PLATFORM" value={platformPick} options={platforms} onChange={setPlatformFilter} />}
+          {genres.length > 1 && <DetailPicker label="ANY GENRE" value={genrePick} options={genres} onChange={setGenreFilter} />}
+        </div>
+      )}
 
       {items.length === 0 ? (
         <Empty>The Library is empty. Add something above, import a list, or queue games from Steam.</Empty>
@@ -640,6 +678,10 @@ function MediaCard({
           <span style={{ color: 'var(--text-ghost)' }}>· via {sourceOf(it)}</span>
           {metaStr(it, 'platform') && <span style={{ color: 'var(--text-ghost)' }}>· {metaStr(it, 'platform')}</span>}
         </div>
+        {detailParts(it).length > 0 && (
+          <div className="mono" style={{ fontSize: '0.625rem', color: 'var(--text-faint)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+            title={detailParts(it).join(' · ')}>{detailParts(it).join(' · ')}</div>
+        )}
         {metaStr(it, 'notes') && <div style={{ fontSize: '0.6875rem', color: 'var(--text-faint)', lineHeight: 1.4 }}>{metaStr(it, 'notes')}</div>}
 
         {/* progress */}
@@ -729,6 +771,23 @@ function Cover({ it, w = 46, h = 66 }: { it: MediaItem; w?: number; h?: number }
     </div>
   );
 }
+/** A platform or genre dropdown for the backlog filters, in the filter chips' style. */
+function DetailPicker({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
+  const on = value !== 'all';
+  return (
+    <select value={value} onChange={e => onChange(e.target.value)} className="mono"
+      style={{
+        fontSize: '0.625rem', padding: '5px 10px', cursor: 'pointer', borderRadius: 0, outline: 'none',
+        border: on ? '1px solid rgba(var(--accent-rgb),0.55)' : '1px solid var(--line-2)',
+        background: on ? 'rgba(var(--accent-rgb),0.12)' : 'var(--panel-2)',
+        color: on ? 'var(--cyan)' : 'var(--text-dim)',
+      }}>
+      <option value="all">{label}</option>
+      {options.map(o => <option key={o} value={o}>{o.toUpperCase()}</option>)}
+    </select>
+  );
+}
+
 function TypeBadge({ type }: { type: MediaType }) {
   const m = TYPE_META[type];
   return <span className="ncx-stamp flat" style={{ color: m.color, display: 'inline-flex', alignItems: 'center', gap: 5, flex: 'none' }}><Icon name={m.icon} size={11} /> {m.label}</span>;

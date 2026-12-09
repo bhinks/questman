@@ -326,8 +326,10 @@ const importSchema = z.object({
 
 /**
  * POST /api/media/import  { text, type? }
- * A pasted or uploaded list, one `title,platform` per line (see utils/mediaImport). `type`
- * (default game) applies to the whole list. Titles already in the Library are skipped.
+ * A pasted or uploaded list: a CSV with a header (title, platform, genre, developer, publisher,
+ * release_date, players, read by name) or plain `title,platform` lines (see utils/mediaImport).
+ * `type` (default game) applies to the whole list. Titles already in the Library are skipped,
+ * but fill in any details they were missing.
  */
 router.post('/import', asyncHandler(async (req: AuthRequest, res) => {
   const { text, type } = importSchema.parse(req.body);
@@ -338,8 +340,10 @@ router.post('/import', asyncHandler(async (req: AuthRequest, res) => {
   res.status(201).json({
     addedCount: out.added.length,
     skippedCount: out.skipped.length,
+    updatedCount: out.updated.length,
     added: out.added,
     skipped: out.skipped.map(s => s.title),
+    updated: out.updated.map(u => u.title),
   });
 }));
 

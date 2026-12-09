@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { libraryKey, parseImportList, planImport, splitCsvLine } from './mediaImport';
+import { fillMissingDetails, libraryKey, parseImportList, pickDetails, planImport, splitCsvLine } from './mediaImport';
 
 describe('parseImportList', () => {
   it('reads title,platform lines with the platform optional', () => {
@@ -26,6 +26,55 @@ describe('parseImportList', () => {
 
   it('reads tab-separated lines too', () => {
     expect(parseImportList('Okami\tPS2')).toEqual([{ title: 'Okami', platform: 'PS2' }]);
+  });
+});
+
+describe('parseImportList with a header', () => {
+  const RANCOR = 'title,platform,genre,developer,publisher,release_date,players';
+
+  it('reads the Rancor export columns by name', () => {
+    expect(parseImportList(`${RANCOR}\nChrono Trigger,SNES,RPG,Square,Square,1995-03-11,1\n`)).toEqual([{
+      title: 'Chrono Trigger', platform: 'SNES', genre: 'RPG', developer: 'Square', publisher: 'Square',
+      releaseDate: '1995-03-11', players: '1',
+    }]);
+  });
+
+  it('follows the header order, ignores unknown columns and skips empty cells', () => {
+    expect(parseImportList('Players,Rating,Name,Genre,Platform\n1-4,E,"Mario Kart 64",Racing,N64\n,,Hades,,')).toEqual([
+      { title: 'Mario Kart 64', platform: 'N64', genre: 'Racing', players: '1-4' },
+      { title: 'Hades' },
+    ]);
+  });
+
+  it('keeps quoted commas, and gives an unquoted title its stray commas back', () => {
+    expect(parseImportList(`${RANCOR}\n"Warhammer 40,000: Boltgun",PC,"Shooter, Retro",Auroch Digital,Focus,2023,1\nHello, Neighbor,Xbox,Stealth,,,2017,1`)).toEqual([
+      { title: 'Warhammer 40,000: Boltgun', platform: 'PC', genre: 'Shooter, Retro', developer: 'Auroch Digital', publisher: 'Focus', releaseDate: '2023', players: '1' },
+      { title: 'Hello, Neighbor', platform: 'Xbox', genre: 'Stealth', releaseDate: '2017', players: '1' },
+    ]);
+  });
+
+  it('treats a first line without a title column as data', () => {
+    expect(parseImportList('Okami,PS2\nplatform,genre')).toEqual([
+      { title: 'Okami', platform: 'PS2' },
+      { title: 'platform', platform: 'genre' },
+    ]);
+  });
+});
+
+describe('details', () => {
+  it('pickDetails drops blanks and squashes spacing', () => {
+    expect(pickDetails({ platform: ' PC ', genre: '', players: 4 as unknown as string, developer: 'Big   Studio' }))
+      .toEqual({ platform: 'PC', players: '4', developer: 'Big Studio' });
+  });
+
+  it('fillMissingDetails fills only what is missing', () => {
+    const { meta, filled } = fillMissingDetails(
+      { addedVia: 'import', platform: 'Switch', genre: ' ' },
+      { platform: 'PC', genre: 'Roguelike', developer: 'Supergiant' },
+    );
+    expect(meta).toEqual({ addedVia: 'import', platform: 'Switch', genre: 'Roguelike', developer: 'Supergiant' });
+    expect(filled).toEqual(['genre', 'developer']);
+    expect(fillMissingDetails({ platform: 'PC' }, { platform: 'Mac' }).filled).toEqual([]);
   });
 });
 
